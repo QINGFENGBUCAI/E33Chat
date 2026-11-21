@@ -33,6 +33,7 @@ public final class SkinResolver {
 
     private static final Map<UUID, Identifier> byUuid = newLru();
     private static final Map<String, Identifier> byName = newLru();
+    private static final Map<String, String> NAME_KEY_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
 
     // 预加载任务记录
     private record Prewarm(UUID uuid, String name) {}
@@ -79,7 +80,10 @@ public final class SkinResolver {
     // 生成名称缓存键
     private static String nameKey(String name) {
         if (name == null) return null;
+        String hit = NAME_KEY_CACHE.get(name);
+        if (hit != null) return hit.isEmpty() ? null : hit;
         String key = SECTION_CODE.matcher(name).replaceAll("").trim().toLowerCase(Locale.ROOT);
+        if (NAME_KEY_CACHE.size() < CACHE_CAP) NAME_KEY_CACHE.put(name, key);
         return key.isEmpty() ? null : key;
     }
 
@@ -138,7 +142,7 @@ public final class SkinResolver {
             if (info != null) {
                 Identifier tex = entrySkin(info);
                 if (!isPlaceholder(tex)) {
-                    remember(uuid, name, tex);
+                    if (!tex.equals(byUuid.get(uuid))) remember(uuid, name, tex);
                     return tex;
                 }
                 Identifier hit = cached(uuid, name);

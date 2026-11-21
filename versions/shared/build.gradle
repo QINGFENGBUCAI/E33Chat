@@ -53,11 +53,14 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// 预先取值，避免在 processResources 执行期引用 project（配置缓存不支持）
+def modVersion = project.version.toString()
+
 processResources {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    inputs.property 'version', project.version
+    inputs.property 'version', modVersion
     filesMatching('fabric.mod.json') {
-        expand version: project.version
+        expand version: modVersion
     }
 }
 

@@ -37,6 +37,8 @@ public class ChatBubbleClientSetup implements ClientModInitializer {
     private static ChatBubbleConfig config = ChatBubbleConfig.defaults();
     private static Path configPath;
     private static boolean leftWasDown;
+    private static final java.util.Set<net.minecraft.client.gui.screen.Screen> bannerScreens =
+        java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
     // 获取客户端配置
     public static ChatBubbleConfig config() { return config; }
@@ -264,7 +266,8 @@ public class ChatBubbleClientSetup implements ClientModInitializer {
                 leftWasDown = false;
             }
         });
-        ScreenEvents.BEFORE_INIT.register((client, screen, width, height) ->
+        ScreenEvents.BEFORE_INIT.register((client, screen, width, height) -> {
+            if (!bannerScreens.add(screen)) return;
             ScreenEvents.afterRender(screen).register((scr, g, mouseX, mouseY, delta) -> {
                 if (config.enabled()) {
                     //#if MC >= 12000
@@ -273,8 +276,8 @@ public class ChatBubbleClientSetup implements ClientModInitializer {
                     //$$ ChatBubbleHudOverlay.renderBannerForScreen(new com.niuqu.chatbubble.DrawContext((net.minecraft.client.util.math.MatrixStack) g));
                     //#endif
                 }
-            })
-        );
+            });
+        });
         ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(
             new SimpleSynchronousResourceReloadListener() {
                 @Override

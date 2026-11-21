@@ -98,6 +98,7 @@ public class MentionNotificationBanner {
 
     // 更新横幅状态
     public void tick() {
+        if (banners.isEmpty() && exiting.isEmpty()) return;
         long now = System.currentTimeMillis();
         List<ActiveBanner> expired = new ArrayList<>();
         for (ActiveBanner b : banners) {

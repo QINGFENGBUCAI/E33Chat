@@ -721,6 +721,27 @@ class ChatMessageStoreTest {
             "decorated color must survive slicing");
     }
 
+    @Test void latestIndex_tracksWhisperPartnerAndPublicTail() throws Exception {
+        clearMessagesAndMetas();
+        var uuid = java.util.UUID.randomUUID();
+        var sender = net.minecraft.text.Text.literal("Steve");
+        ChatMessageStore.addMessage(net.minecraft.text.Text.literal("公开一"),
+            uuid, sender, false, "Steve", false, null, false);
+        ChatMessageStore.addMessage(net.minecraft.text.Text.literal("私聊一"),
+            uuid, sender, false, "Steve", true, "Alex", false);
+        ChatMessageStore.addMessage(net.minecraft.text.Text.literal("私聊二"),
+            uuid, sender, false, "Steve", true, "Alex", false);
+        ChatMessageStore.addMessage(net.minecraft.text.Text.literal("公开二"),
+            uuid, sender, false, "Steve", false, null, false);
+        assertEquals("私聊二", ChatMessageStore.getLatestWhisperWith("Alex").content().getString());
+        assertNull(ChatMessageStore.getLatestWhisperWith("Nobody"));
+        assertEquals("公开二", ChatMessageStore.getLatestPublicMessage().content().getString());
+        ChatMessageStore.addMessage(net.minecraft.text.Text.literal("私聊三"),
+            uuid, sender, false, "Steve", true, "Alex", false);
+        assertEquals("私聊三", ChatMessageStore.getLatestWhisperWith("Alex").content().getString(),
+            "latest index must refresh after new messages");
+    }
+
     private static void clearMessagesAndMetas() throws Exception {
         var messagesField = ChatMessageStore.class.getDeclaredField("messages");
         messagesField.setAccessible(true);

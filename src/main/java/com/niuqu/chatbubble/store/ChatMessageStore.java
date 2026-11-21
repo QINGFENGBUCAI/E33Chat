@@ -617,26 +617,36 @@ public class ChatMessageStore {
         return result;
     }
 
+    private static int latestCacheVersion = -1;
+    private static final Map<String, ChatMessage> latestWhisperCache = new HashMap<>();
+    private static ChatMessage latestPublicCache;
+
     // 获取最近私聊
     public static ChatMessage getLatestWhisperWith(String partnerName) {
-        for (int i = messages.size() - 1; i >= 0; i--) {
-            ChatMessage msg = messages.get(i);
-            if (msg.whisper() && partnerName.equals(msg.whisperPartner())) {
-                return msg;
-            }
-        }
-        return null;
+        if (partnerName == null) return null;
+        rebuildLatestCache();
+        return latestWhisperCache.get(partnerName);
     }
 
     // 获取最近公开消息
     public static ChatMessage getLatestPublicMessage() {
-        for (int i = messages.size() - 1; i >= 0; i--) {
-            ChatMessage msg = messages.get(i);
-            if (!msg.whisper()) {
-                return msg;
+        rebuildLatestCache();
+        return latestPublicCache;
+    }
+
+    // 重建最近消息索引
+    private static void rebuildLatestCache() {
+        if (latestCacheVersion == listVersion) return;
+        latestWhisperCache.clear();
+        latestPublicCache = null;
+        for (ChatMessage msg : messages) {
+            if (msg.whisper()) {
+                if (msg.whisperPartner() != null) latestWhisperCache.put(msg.whisperPartner(), msg);
+            } else {
+                latestPublicCache = msg;
             }
         }
-        return null;
+        latestCacheVersion = listVersion;
     }
 
     private static final Set<String> unreadWhisperPartners = new java.util.HashSet<>();
