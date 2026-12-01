@@ -1,0 +1,38 @@
+# Gradle 与构建产物
+.gradle/
+build/
+**/build/
+out/
+.classpath
+.project
+.settings/
+
+# 各节点生成目录与本地运行数据
+versions/*/bin/
+versions/*/build/
+versions/*/run/
+versions/*/.cache/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 日志与临时调试产物
+*.log
+logs/
+ic.txt
+ic2.txt
+.screenshots/
+
+# 根目录下的生成元数据
+/META-INF/
+/net/
+
+# 开发辅助文件（不随仓库分发）
+/specs/
+/scripts/
+
+# 系统文件
+Thumbs.db
+.DS_Store

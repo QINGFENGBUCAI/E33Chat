@@ -59,8 +59,6 @@ version = "${rootProject.property("mod_version")}+mc$mcVersion-$loader"
 base { archivesName.set("e33chat-$loader-$mcVersion") }
 
 repositories {
-    maven("https://maven.aliyun.com/repository/public")
-    maven("https://mirrors.huaweicloud.com/repository/maven/")
     mavenCentral()
     maven("https://maven.fabricmc.net/")
     maven("https://maven.architectury.dev/")
