@@ -56,7 +56,7 @@ if (isFabric && is26) {
 
 group = rootProject.property("maven_group").toString()
 version = "${rootProject.property("mod_version")}+mc$mcVersion-$loader"
-base { archivesName.set("e33chat-$loader-$mcVersion") }
+base { archivesName.set("e33chat") }
 
 repositories {
     mavenCentral()
