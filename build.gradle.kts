@@ -55,7 +55,7 @@ if (isFabric && is26) {
 }
 
 group = rootProject.property("maven_group").toString()
-version = "${rootProject.property("mod_version")}+mc$mcVersion-$loader"
+version = "${if (isNeoForge) "neo" else "fabric"}-mc$mcVersion-${rootProject.property("mod_version")}"
 base { archivesName.set("e33chat") }
 
 repositories {
