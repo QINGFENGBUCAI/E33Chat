@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "${mod_id}",
+  "version": "${mod_version}+mc${minecraft_version}",
+  "name": "${mod_name}",
+  "description": "${mod_description}",
+  "authors": [
+    "E33EPUS",
+    "QINGFENGBUCAI"
+  ],
+  "license": "MIT",
+  "icon": "logo.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.niuqu.chatbubble.E33ChatFabric"
+    ],
+    "client": [
+      "com.niuqu.chatbubble.E33ChatFabricClient"
+    ],
+    "modmenu": [
+      "com.niuqu.chatbubble.integration.ModMenuIntegration"
+    ]
+  },
+  "mixins": [
+    {
+      "config": "e33chat.client.mixins.json",
+      "environment": "client"
+    },
+    {
+      "config": "e33chat.client.optional.mixins.json",
+      "environment": "client"
+    },
+    "e33chat.server.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "minecraft": "${minecraft_version}",
+    "java": ">=${java_version}",
+    "fabric-api": "*"
+  },
+  "recommends": {
+    "modmenu": ">=${modmenu_version}"
+  }
+}

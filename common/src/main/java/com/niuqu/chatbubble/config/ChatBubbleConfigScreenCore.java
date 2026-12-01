@@ -1,0 +1,1198 @@
+package com.niuqu.chatbubble.config;
+
+import com.niuqu.chatbubble.compat.GuiCompat;
+import com.niuqu.chatbubble.render.GuiTextApi;
+import com.niuqu.chatbubble.compat.InputCompat;
+import com.niuqu.chatbubble.compat.ScreenCore;
+import com.niuqu.chatbubble.compat.ScreenHost;
+import com.niuqu.chatbubble.render.AnimationStyle;
+import com.niuqu.chatbubble.render.ChatBubbleTheme;
+import com.niuqu.chatbubble.render.GuiApi;
+import com.niuqu.chatbubble.render.HudVisibility;
+import com.niuqu.chatbubble.render.RoundRectRenderer;
+import com.niuqu.chatbubble.render.SmoothScrollPane;
+import com.niuqu.chatbubble.service.Services;
+import com.niuqu.chatbubble.store.ChatMessageStore;
+import com.niuqu.chatbubble.texture.ColoredTextureRenderer;
+import com.niuqu.chatbubble.texture.UiElement;
+import com.niuqu.chatbubble.texture.UiTextureManager;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+
+// 客户端配置界面核心
+public class ChatBubbleConfigScreenCore implements ScreenCore {
+    private final ScreenHost host;
+    private final Screen parent;
+    private final Component title = Component.translatable("e33chat.config.title");
+
+    private boolean hudHidden;
+
+    // 获取主题配色
+    private ChatBubbleTheme.Colors c() {
+        return ChatBubbleTheme.DARK.colors();
+    }
+
+    // 界面宽度
+    private int width() { return host.screen().width; }
+    // 界面高度
+    private int height() { return host.screen().height; }
+    // 字体
+    private Font font() { return Minecraft.getInstance().font; }
+
+    private static final int ROW_H = 32;
+    private static final int HEADER_H = 32;
+    private static final int START_Y = 40;
+    private static final int PREVIEW_H = 44;
+    private static final int PREVIEW_GAP = 8;
+    private static final int CAT_X = 24;
+    private static final int CAT_W = 96;
+    private static final int CAT_ROW_H = 22;
+    private static final int SUB_ROW_H = 18;
+    private static final int INPUT_W = 90;
+    private static final int ACCENT = 0xFF1E90FF;
+    private static final int SCROLLBAR_W = 6;
+    private static final String[] PALETTE = {"#FFFFFF", "#000000", "#FF5555", "#FFAA00", "#55FF55", "#5555FF", "#FF55FF", "#1E90FF"};
+    private static final int PALETTE_W = PALETTE.length * 10 - 2;
+
+    private int dividerX, optLabelX, inputX, previewX;
+    private int selectedCat;
+    private int selectedSub = -1;
+    private final SmoothScrollPane rightPane = new SmoothScrollPane();
+    private final SmoothScrollPane treePane = new SmoothScrollPane();
+    private final List<AbstractWidget> scrollWidgets = new ArrayList<>();
+    private final boolean[] expanded = {true, true, true, true, true};
+
+    private ChatBubbleTheme theme;
+    private boolean enabled, redDotEnabled, hideChatIcon, animationEnabled;
+    private int hudIconX, hudIconY;
+    private boolean systemChatAsBubble;
+    private boolean antiSpam, chatHistoryEnabled;
+    private boolean receiveImages;
+    private String uploadUrl = "";
+    private String panelBgImage = "";
+    private int panelBgOpacity = 100;
+    private String panelBgCrop = "";
+    private boolean soundPublic, soundSystem, soundWhisper;
+    private boolean debugLog, preserveInput, colorCodes, closeChatOnSend;
+    private boolean mentionBannerEnabled, systemBannerEnabled, mentionSoundEnabled, mentionRequireAt, mentionWhisperBanner;
+    private boolean blurEnabled, ownMentionNotify, ownQuoteNotify, ownWhisperNotify;
+    private int mentionBannerDuration, timeSeparatorMinutes;
+    private int panelWidth, bubbleCornerRadius, panelOpacity, soundVolume, bannerCornerRadius, bannerOpacity;
+    private boolean panelFullscreen;
+    private int bannerOffsetX, bannerOffsetY, bannerMaxStack;
+    private String panelAnimStyle, bannerAnimStyle, popupAnimStyle, messageAnimStyle;
+    private int historyRetentionDays;
+    private String ownBubbleColor, otherBubbleColor, ownTextColor, otherTextColor;
+    private int messageGap, avatarSize, bubbleSize;
+    private boolean hideRepeatedAvatars;
+    private List<String> sidebarHidePatterns;
+    private List<String> blockedPlayers;
+
+    private ChatBubbleConfig snapshot;
+
+    // 改动跟踪接口
+    private interface Tracked {
+        // 是否已改动
+        boolean changed();
+        // 还原改动
+        void revert();
+    }
+    private final List<Tracked> tracked = new ArrayList<>();
+
+    private Button doneBtn, exitBtn, saveBtn;
+
+    // 控件工厂接口
+    private interface WidgetFactory {
+        // 创建控件
+        AbstractWidget create(int y);
+    }
+
+    // 多控件工厂接口
+    private interface WidgetsFactory {
+        // 创建控件列表
+        List<AbstractWidget> create(int y);
+    }
+
+    // 选项包装
+    private record Opt(String key, WidgetFactory factory, WidgetsFactory multiFactory,
+                       int rows, Supplier<String> previewColor, Ref<?> value) {
+        // 构造精简选项
+        Opt(String key, WidgetFactory factory, Supplier<String> previewColor) {
+            this(key, factory, null, 1, previewColor, null);
+        }
+        // 构造带值选项
+        Opt(String key, WidgetFactory factory, Supplier<String> previewColor, Ref<?> value) {
+            this(key, factory, null, 1, previewColor, value);
+        }
+        // 创建标题项
+        static Opt header(String key) { return new Opt(key, null, null, 1, null, null); }
+        // 创建多控件项
+        static Opt multi(String key, WidgetsFactory f, int rows) { return new Opt(key, null, f, rows, null, null); }
+        // 是否为标题项
+        boolean isHeader() { return factory == null && multiFactory == null; }
+    }
+
+    // 分类定义
+    private record Cat(String key, List<Opt> opts) {}
+
+    private List<Cat> cats;
+
+    // 定位气泡字体子项
+    private int bubbleFontSub() {
+        int s = 0;
+        for (Opt o : cats.get(0).opts()) {
+            if (o.isHeader()) {
+                if (o.key().equals("e33chat.config.section.bubble_font")) return s;
+                s++;
+            }
+        }
+        return -1;
+    }
+
+    // 是否显示预览
+    private boolean showPreview() {
+        return selectedCat == 0 && selectedSub == bubbleFontSub();
+    }
+
+    // 保存配置快照
+    private void snapshotAll() {
+        snapshot = Services.config();
+    }
+
+    // 创建改动跟踪
+    private <T> Tracked track(java.util.function.Supplier<T> getter, java.util.function.Consumer<T> setter) {
+        T snap = getter.get();
+        return new Tracked() {
+            @Override public boolean changed() { return !Objects.equals(getter.get(), snap); }
+            @Override public void revert() { setter.accept(snap); }
+        };
+    }
+
+    // 注册配置跟踪项
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private void trackConfigFields() {
+        tracked.clear();
+        for (List<SectionDef> cat : CAT_SECTIONS)
+            for (SectionDef s : cat)
+                for (OptionDef d : s.opts()) {
+                    Ref r = d.ref();
+                    tracked.add(track(r.getter(), r.setter()));
+                }
+        tracked.add(track(() -> new ArrayList<>(blockedPlayers), v -> blockedPlayers = new ArrayList<>(v)));
+    }
+
+    // 统计改动数量
+    private int changeCount() {
+        int n = 0;
+        for (Tracked t : tracked) if (t.changed()) n++;
+        return n;
+    }
+
+    // 还原全部改动
+    private void revertAll() {
+        for (Tracked t : tracked) t.revert();
+    }
+
+    // 保存全部配置
+    private void saveAll() {
+        var cfg = Services.config();
+        Services.saveConfig(new ChatBubbleConfig(
+            enabled, theme.name().toLowerCase(), redDotEnabled, hideChatIcon, hudIconX, hudIconY, animationEnabled,
+            systemChatAsBubble, antiSpam,
+            chatHistoryEnabled, historyRetentionDays, timeSeparatorMinutes,
+            panelWidth, panelFullscreen, bubbleCornerRadius, ownBubbleColor, otherBubbleColor, ownTextColor, otherTextColor,
+            soundPublic, soundSystem, soundWhisper, debugLog, preserveInput, colorCodes,
+            sidebarHidePatterns,
+            blockedPlayers,
+            cfg.quickChatPhrases(),
+            mentionBannerEnabled, systemBannerEnabled, mentionBannerDuration, mentionSoundEnabled, mentionRequireAt, mentionWhisperBanner,
+            blurEnabled, panelOpacity, soundVolume, ownMentionNotify, ownQuoteNotify, ownWhisperNotify, bannerCornerRadius,
+            bannerOffsetX, bannerOffsetY, bannerMaxStack, panelAnimStyle, bannerAnimStyle, popupAnimStyle, messageAnimStyle,
+            cfg.imageRenderEnabled(),
+            receiveImages,
+            uploadUrl.isEmpty() ? null : uploadUrl,
+            cfg.uploadField(),
+            cfg.uploadExtra(),
+            cfg.uploadResponse(),
+            messageGap, avatarSize, hideRepeatedAvatars, closeChatOnSend, bannerOpacity, bubbleSize,
+            panelBgImage, panelBgOpacity, panelBgCrop));
+    }
+
+    // 从配置加载数据
+    private void loadFromConfig() {
+        var cfg = Services.config();
+        try { theme = ChatBubbleTheme.valueOf(cfg.theme().toUpperCase()); } catch (Exception e) { theme = ChatBubbleTheme.DARK; }
+        enabled = cfg.enabled(); redDotEnabled = cfg.redDotEnabled();
+        hideChatIcon = cfg.hideChatIcon(); hudIconX = cfg.hudIconX() != null ? cfg.hudIconX() : 3;
+        hudIconY = cfg.hudIconY() != null ? cfg.hudIconY() : 20;
+        animationEnabled = cfg.animationEnabled();
+        systemChatAsBubble = cfg.systemChatAsBubble(); antiSpam = cfg.antiSpam();
+        receiveImages = cfg.receiveImages() != null && cfg.receiveImages();
+        uploadUrl = cfg.uploadUrl() != null ? cfg.uploadUrl() : "";
+        chatHistoryEnabled = cfg.chatHistoryEnabled();
+        soundPublic = cfg.soundPublic();
+        soundSystem = cfg.soundSystem();
+        soundWhisper = cfg.soundWhisper(); debugLog = cfg.debugLog();
+        preserveInput = cfg.preserveInput(); colorCodes = cfg.colorCodes();
+        closeChatOnSend = cfg.closeChatOnSend();
+        mentionBannerEnabled = cfg.mentionBannerEnabled();
+        systemBannerEnabled = cfg.systemBannerEnabled();
+        mentionBannerDuration = cfg.mentionBannerDuration();
+        mentionSoundEnabled = cfg.mentionSoundEnabled();
+        mentionRequireAt = cfg.mentionRequireAt();
+        mentionWhisperBanner = cfg.mentionWhisperBanner();
+        blurEnabled = cfg.blurEnabled(); panelOpacity = cfg.panelOpacity();
+        soundVolume = cfg.soundVolume();
+        ownMentionNotify = cfg.ownMentionNotify(); ownQuoteNotify = cfg.ownQuoteNotify();
+        ownWhisperNotify = cfg.ownWhisperNotify();
+        bannerCornerRadius = cfg.bannerCornerRadius();
+        bannerOpacity = cfg.bannerOpacity();
+        bannerOffsetX = cfg.bannerOffsetX();
+        bannerOffsetY = cfg.bannerOffsetY();
+        bannerMaxStack = cfg.bannerMaxStack() != null ? cfg.bannerMaxStack() : 3;
+        panelAnimStyle = cfg.panelAnimStyle(); bannerAnimStyle = cfg.bannerAnimStyle();
+        popupAnimStyle = cfg.popupAnimStyle(); messageAnimStyle = cfg.messageAnimStyle();
+        historyRetentionDays = cfg.historyRetentionDays();
+        timeSeparatorMinutes = cfg.timeSeparatorMinutes(); panelWidth = cfg.panelWidth();
+        panelFullscreen = cfg.panelFullscreen();
+        bubbleCornerRadius = cfg.bubbleCornerRadius();
+        ownBubbleColor = cfg.ownBubbleColor(); otherBubbleColor = cfg.otherBubbleColor();
+        ownTextColor = cfg.ownTextColor(); otherTextColor = cfg.otherTextColor();
+        sidebarHidePatterns = new ArrayList<>(cfg.sidebarHidePatterns());
+        blockedPlayers = new ArrayList<>(cfg.blockedPlayers());
+        messageGap = cfg.messageGap() != null ? cfg.messageGap() : 6;
+        avatarSize = cfg.avatarSize() != null ? cfg.avatarSize() : 20;
+        bubbleSize = cfg.bubbleSize() != null ? cfg.bubbleSize() : 9;
+        panelBgImage = cfg.panelBgImage() != null ? cfg.panelBgImage() : "";
+        panelBgOpacity = cfg.panelBgOpacity() != null ? cfg.panelBgOpacity() : 100;
+        panelBgCrop = cfg.panelBgCrop() != null ? cfg.panelBgCrop() : "";
+        hideRepeatedAvatars = cfg.hideRepeatedAvatars() != null && cfg.hideRepeatedAvatars();
+    }
+
+    // 计算滚动条滑块高
+    private static int sbThumbH(int trackH, int totalH) {
+        return Math.max(8, (int) ((long) trackH * trackH / totalH));
+    }
+    // 计算滑块纵向位置
+    private static int sbThumbY(int top, int trackH, int th, int offset, int maxScroll) {
+        if (maxScroll <= 0 || trackH <= th) return top;
+        return top + (int) ((long) (trackH - th) * offset / maxScroll);
+    }
+    // 判断是否悬停滑块
+    private static boolean sbHovering(int mx, int my, int tx, int ty, int th) {
+        return mx >= tx && mx < tx + SCROLLBAR_W && my >= ty && my < ty + th;
+    }
+
+    // 右侧滚动条X坐标
+    private int rTrackX() { return width() - SCROLLBAR_W; }
+    // 右侧滚动条轨道高
+    private int rTrackH() { return viewBottom() - viewTop(); }
+    // 右侧滚动内容总高
+    private int rTotalH() { return calcMaxScroll() + rTrackH(); }
+    // 树形滚动条X坐标
+    private int tTrackX() { return dividerX - SCROLLBAR_W - 2; }
+    // 树形滚动条轨道高
+    private int tTrackH() { return viewBottom() - START_Y; }
+    // 树形滚动内容总高
+    private int tTotalH() { return calcTreeMaxScroll() + tTrackH(); }
+
+    // 触发右侧滚动动画
+    private void startR(float target, int dur) {
+        rightPane.animateTo(target, calcMaxScroll(), dur);
+    }
+
+    // 触发树形滚动动画
+    private void startT(float target, int dur) {
+        treePane.animateTo(target, calcTreeMaxScroll(), dur);
+    }
+
+    // 推进滚动动画
+    private void tickAnims() {
+        rightPane.tick(calcMaxScroll());
+        treePane.tick(calcTreeMaxScroll());
+        relayoutWidgets();
+    }
+
+    // 绘制滚动条
+    private void drawBar(Object g, int trackX, int top, int bot,
+                         int totalH, int offset, int maxScroll,
+                         double mx, double my, boolean dragging) {
+        if (maxScroll <= 0) return;
+        int trackH = bot - top;
+        int th = sbThumbH(trackH, totalH);
+        int ty = sbThumbY(top, trackH, th, offset, maxScroll);
+        ColoredTextureRenderer.drawWithAlpha(g,
+            UiTextureManager.id(UiElement.SCROLLBAR_TRACK, ChatBubbleTheme.DARK),
+            trackX, top, SCROLLBAR_W, bot - top, 0x40 / 255f);
+        int base = dragging ? 0xCC
+            : sbHovering((int) mx, (int) my, trackX, ty, th) ? 0xAA : 0x88;
+        ColoredTextureRenderer.drawWithAlpha(g,
+            UiTextureManager.id(UiElement.SCROLLBAR_THUMB, ChatBubbleTheme.DARK),
+            trackX, ty, SCROLLBAR_W, th, base / 255f);
+    }
+
+    // 重新布局控件
+    private void relayoutWidgets() {
+        int y = viewTop() - rightPane.offset();
+        int wi = 0;
+        for (Opt opt : visibleOpts()) {
+            if (opt.isHeader()) { y += HEADER_H; continue; }
+            int count = opt.multiFactory() != null ? opt.multiFactory().create(0).size() : 1;
+            if (opt.multiFactory() != null) {
+                for (int k = 0; k < count; k++) {
+                    if (wi < scrollWidgets.size()) {
+                        AbstractWidget w = scrollWidgets.get(wi++);
+                        w.setY(y);
+                        w.visible = y >= viewTop() && y + 20 <= viewBottom();
+                    }
+                }
+            } else if (wi < scrollWidgets.size()) {
+                AbstractWidget w = scrollWidgets.get(wi++);
+                w.setY(y);
+                w.visible = y >= viewTop() && y + 20 <= viewBottom();
+            }
+            y += ROW_H * opt.rows();
+        }
+    }
+
+    // 选项区域宽度
+    private int optAreaW() { return previewX - optLabelX - 4; }
+    // 调色板起始X坐标
+    private int paletteX() { return inputX - 8 - PALETTE_W; }
+    // 滚动区域顶部
+    private int viewTop() { return showPreview() ? START_Y + PREVIEW_H + PREVIEW_GAP : START_Y; }
+    // 滚动区域底部
+    private int viewBottom() { return height() - 40; }
+
+    // 最大滚动距离
+    private int calcMaxScroll() {
+        int total = 0;
+        for (Opt opt : visibleOpts())
+            total += opt.isHeader() ? HEADER_H : ROW_H * opt.rows();
+        return Math.max(0, viewTop() + total - viewBottom());
+    }
+
+    // 树形最大滚动距离
+    private int calcTreeMaxScroll() {
+        int total = 0;
+        for (int i = 0; i < cats.size(); i++) {
+            total += CAT_ROW_H;
+            if (expanded[i]) for (Opt o : cats.get(i).opts()) if (o.isHeader()) total += SUB_ROW_H;
+        }
+        return Math.max(0, START_Y + total - viewBottom());
+    }
+
+    // 选项类型
+    private enum Kind { BOOL, INT, SLIDER, HEX, TEXT, PATTERN, ENUM_CYCLE, THEME_CYCLE, TIME_SEP, BG_IMAGE }
+
+    // 配置读写引用
+    private record Ref<T>(java.util.function.Supplier<T> getter, java.util.function.Consumer<T> setter) {
+        // 布尔引用
+        static Ref<Boolean> b(java.util.function.BooleanSupplier g, java.util.function.Consumer<Boolean> s) {
+            return new Ref<>(g::getAsBoolean, s);
+        }
+        // 整数引用
+        static Ref<Integer> i(java.util.function.IntSupplier g, java.util.function.IntConsumer s) {
+            return new Ref<>(g::getAsInt, s::accept);
+        }
+        // 字符串引用
+        static Ref<String> s(java.util.function.Supplier<String> g, java.util.function.Consumer<String> s) {
+            return new Ref<>(g, s);
+        }
+        // 字符串列表引用
+        static Ref<List<String>> l(java.util.function.Supplier<List<String>> g, java.util.function.Consumer<List<String>> s) {
+            return new Ref<>(g, s);
+        }
+    }
+
+    // 选项定义
+    private record OptionDef(String key, Kind kind, Ref<?> ref,
+                             int min, int max, int maxLen, Supplier<String> previewColor) {
+        // 布尔选项
+        static OptionDef bool(String key, Ref<Boolean> r) {
+            return new OptionDef(key, Kind.BOOL, r, 0, 0, 0, null);
+        }
+        // 整数输入选项
+        static OptionDef intBox(String key, Ref<Integer> r, int min, int max, int maxLen) {
+            return new OptionDef(key, Kind.INT, r, min, max, maxLen, null);
+        }
+        // 滑块选项
+        static OptionDef slider(String key, Ref<Integer> r, int min, int max) {
+            return new OptionDef(key, Kind.SLIDER, r, min, max, 0, null);
+        }
+        // 颜色选项
+        static OptionDef hex(String key, Ref<String> r) {
+            return new OptionDef(key, Kind.HEX, r, 0, 0, 7, () -> r.getter().get());
+        }
+        // 文本选项
+        static OptionDef text(String key, Ref<String> r) {
+            return new OptionDef(key, Kind.TEXT, r, 0, 0, 0, null);
+        }
+        // 模式列表选项
+        static OptionDef pattern(String key, Ref<List<String>> r) {
+            return new OptionDef(key, Kind.PATTERN, r, 0, 0, 0, null);
+        }
+        // 枚举循环选项
+        static OptionDef enumCycle(String key, Ref<String> r) {
+            return new OptionDef(key, Kind.ENUM_CYCLE, r, 0, 0, 0, null);
+        }
+        // 主题循环选项
+        static OptionDef themeCycle(String key, Ref<ChatBubbleTheme> r) {
+            return new OptionDef(key, Kind.THEME_CYCLE, r, 0, 0, 0, null);
+        }
+        // 时间分隔选项
+        static OptionDef timeSep(String key, Ref<Integer> r) {
+            return new OptionDef(key, Kind.TIME_SEP, r, 0, 0, 0, null);
+        }
+        // 背景图片选项
+        static OptionDef bgImage(String key, Ref<String> r) {
+            return new OptionDef(key, Kind.BG_IMAGE, r, 0, 0, 0, null);
+        }
+    }
+
+    // 分组定义
+    private record SectionDef(String key, List<OptionDef> opts) {
+        // 创建分组
+        static SectionDef of(String key, OptionDef... opts) { return new SectionDef(key, List.of(opts)); }
+    }
+
+    private final List<SectionDef> CHAT_SECTIONS = List.of(
+        SectionDef.of("e33chat.config.section.panel",
+            OptionDef.themeCycle("e33chat.config.theme", new Ref<>(() -> theme, v -> theme = v)),
+            OptionDef.intBox("e33chat.config.panel_width", Ref.i(() -> panelWidth, v -> panelWidth = v), 400, 1600, 4),
+            OptionDef.bool("e33chat.config.panel_fullscreen", Ref.b(() -> panelFullscreen, v -> panelFullscreen = v)),
+            OptionDef.bool("e33chat.config.blur_enabled", Ref.b(() -> blurEnabled, v -> blurEnabled = v)),
+            OptionDef.intBox("e33chat.config.panel_opacity", Ref.i(() -> panelOpacity, v -> panelOpacity = v), 0, 100, 3),
+            OptionDef.bgImage("e33chat.config.panel_bg_image", Ref.s(() -> panelBgImage, v -> panelBgImage = v)),
+            OptionDef.intBox("e33chat.config.panel_bg_opacity", Ref.i(() -> panelBgOpacity, v -> panelBgOpacity = v), 0, 100, 3),
+            OptionDef.bool("e33chat.config.animation", Ref.b(() -> animationEnabled, v -> animationEnabled = v)),
+            OptionDef.enumCycle("e33chat.config.panel_anim_style", Ref.s(() -> panelAnimStyle, v -> panelAnimStyle = v)),
+            OptionDef.enumCycle("e33chat.config.popup_anim_style", Ref.s(() -> popupAnimStyle, v -> popupAnimStyle = v)),
+            OptionDef.enumCycle("e33chat.config.message_anim_style", Ref.s(() -> messageAnimStyle, v -> messageAnimStyle = v)),
+            OptionDef.intBox("e33chat.config.avatar_size", Ref.i(() -> avatarSize, v -> avatarSize = v), 12, 32, 2),
+            OptionDef.bool("e33chat.config.hide_repeated_avatars", Ref.b(() -> hideRepeatedAvatars, v -> hideRepeatedAvatars = v))),
+        SectionDef.of("e33chat.config.section.bubble_font",
+            OptionDef.intBox("e33chat.config.bubble_size", Ref.i(() -> bubbleSize, v -> bubbleSize = v), 5, 14, 2),
+            OptionDef.intBox("e33chat.config.bubble_corner_radius", Ref.i(() -> bubbleCornerRadius, v -> bubbleCornerRadius = v), 0, 10, 2),
+            OptionDef.hex("e33chat.config.own_bubble_color", Ref.s(() -> ownBubbleColor, v -> ownBubbleColor = v)),
+            OptionDef.hex("e33chat.config.other_bubble_color", Ref.s(() -> otherBubbleColor, v -> otherBubbleColor = v)),
+            OptionDef.hex("e33chat.config.own_text_color", Ref.s(() -> ownTextColor, v -> ownTextColor = v)),
+            OptionDef.hex("e33chat.config.other_text_color", Ref.s(() -> otherTextColor, v -> otherTextColor = v))),
+        SectionDef.of("e33chat.config.section.msgdisplay",
+            OptionDef.intBox("e33chat.config.message_gap", Ref.i(() -> messageGap, v -> messageGap = v), 0, 12, 2),
+            OptionDef.bool("e33chat.config.enabled", Ref.b(() -> enabled, v -> enabled = v)),
+            OptionDef.bool("e33chat.config.system_chat_as_bubble", Ref.b(() -> systemChatAsBubble, v -> systemChatAsBubble = v)),
+            OptionDef.bool("e33chat.config.anti_spam", Ref.b(() -> antiSpam, v -> antiSpam = v)),
+            OptionDef.bool("e33chat.config.receive_images", Ref.b(() -> receiveImages, v -> receiveImages = v)),
+            OptionDef.timeSep("e33chat.config.time_separator", Ref.i(() -> timeSeparatorMinutes, v -> timeSeparatorMinutes = v)),
+            OptionDef.bool("e33chat.config.color_codes", Ref.b(() -> colorCodes, v -> colorCodes = v)))
+    );
+
+    private final List<SectionDef> HUD_SECTIONS = List.of(
+        SectionDef.of("e33chat.config.section.icon",
+            OptionDef.bool("e33chat.config.red_dot", Ref.b(() -> redDotEnabled, v -> redDotEnabled = v)),
+            OptionDef.bool("e33chat.config.hide_chat_icon", Ref.b(() -> hideChatIcon, v -> hideChatIcon = v)),
+            OptionDef.intBox("e33chat.config.hud_icon_x", Ref.i(() -> hudIconX, v -> hudIconX = v), 0, 400, 3),
+            OptionDef.intBox("e33chat.config.hud_icon_y", Ref.i(() -> hudIconY, v -> hudIconY = v), 0, 400, 3))
+    );
+
+    private final List<SectionDef> NOTIFY_SECTIONS = List.of(
+        SectionDef.of("e33chat.config.section.mention",
+            OptionDef.bool("e33chat.config.mention_banner_enabled", Ref.b(() -> mentionBannerEnabled, v -> mentionBannerEnabled = v)),
+            OptionDef.bool("e33chat.config.mention_sound_enabled", Ref.b(() -> mentionSoundEnabled, v -> mentionSoundEnabled = v)),
+            OptionDef.bool("e33chat.config.mention_require_at", Ref.b(() -> mentionRequireAt, v -> mentionRequireAt = v))),
+        SectionDef.of("e33chat.config.section.whisper",
+            OptionDef.bool("e33chat.config.mention_whisper_banner", Ref.b(() -> mentionWhisperBanner, v -> mentionWhisperBanner = v)),
+            OptionDef.bool("e33chat.config.sound_whisper", Ref.b(() -> soundWhisper, v -> soundWhisper = v))),
+        SectionDef.of("e33chat.config.section.system",
+            OptionDef.bool("e33chat.config.system_banner_enabled", Ref.b(() -> systemBannerEnabled, v -> systemBannerEnabled = v)),
+            OptionDef.bool("e33chat.config.sound_system", Ref.b(() -> soundSystem, v -> soundSystem = v))),
+        SectionDef.of("e33chat.config.section.banner",
+            OptionDef.intBox("e33chat.config.mention_banner_duration", Ref.i(() -> mentionBannerDuration, v -> mentionBannerDuration = v), 2, 10, 2),
+            OptionDef.intBox("e33chat.config.banner_max_stack", Ref.i(() -> bannerMaxStack, v -> bannerMaxStack = v), 1, 5, 2),
+            OptionDef.intBox("e33chat.config.banner_corner_radius", Ref.i(() -> bannerCornerRadius, v -> bannerCornerRadius = v), 0, 10, 2),
+            OptionDef.intBox("e33chat.config.banner_opacity", Ref.i(() -> bannerOpacity, v -> bannerOpacity = v), 0, 100, 3),
+            OptionDef.intBox("e33chat.config.banner_offset_x", Ref.i(() -> bannerOffsetX, v -> bannerOffsetX = v), -500, 500, 2),
+            OptionDef.intBox("e33chat.config.banner_offset_y", Ref.i(() -> bannerOffsetY, v -> bannerOffsetY = v), -500, 500, 2),
+            OptionDef.enumCycle("e33chat.config.banner_anim_style", Ref.s(() -> bannerAnimStyle, v -> bannerAnimStyle = v))),
+        SectionDef.of("e33chat.config.section.sound",
+            OptionDef.slider("e33chat.config.sound_volume", Ref.i(() -> soundVolume, v -> soundVolume = v), 0, 100),
+            OptionDef.bool("e33chat.config.sound_public", Ref.b(() -> soundPublic, v -> soundPublic = v)))
+    );
+
+    private final List<SectionDef> SIDEBAR_SECTIONS = List.of(
+        SectionDef.of("e33chat.config.section.playerlist",
+            OptionDef.pattern("e33chat.config.sidebar_hide_patterns",
+                Ref.l(() -> new ArrayList<>(sidebarHidePatterns), v -> sidebarHidePatterns = v)))
+    );
+
+    private final List<SectionDef> ADVANCED_SECTIONS = List.of(
+        SectionDef.of("e33chat.config.section.history",
+            OptionDef.bool("e33chat.config.chat_history", Ref.b(() -> chatHistoryEnabled, v -> chatHistoryEnabled = v)),
+            OptionDef.intBox("e33chat.config.history_retention", Ref.i(() -> historyRetentionDays, v -> historyRetentionDays = v), 0, 365, 3),
+            OptionDef.bool("e33chat.config.preserve_input", Ref.b(() -> preserveInput, v -> preserveInput = v)),
+            OptionDef.bool("e33chat.config.close_chat_on_send", Ref.b(() -> closeChatOnSend, v -> closeChatOnSend = v))),
+        SectionDef.of("e33chat.config.section.upload",
+            OptionDef.text("e33chat.config.upload_url", Ref.s(() -> uploadUrl, v -> uploadUrl = v))),
+        SectionDef.of("e33chat.config.section.debug",
+            OptionDef.bool("e33chat.config.debug_log", Ref.b(() -> debugLog, v -> debugLog = v)),
+            OptionDef.bool("e33chat.config.own_mention_notify", Ref.b(() -> ownMentionNotify, v -> ownMentionNotify = v)),
+            OptionDef.bool("e33chat.config.own_quote_notify", Ref.b(() -> ownQuoteNotify, v -> ownQuoteNotify = v)),
+            OptionDef.bool("e33chat.config.own_whisper_notify", Ref.b(() -> ownWhisperNotify, v -> ownWhisperNotify = v)))
+    );
+
+    private final List<List<SectionDef>> CAT_SECTIONS = List.of(
+        CHAT_SECTIONS, HUD_SECTIONS, NOTIFY_SECTIONS, SIDEBAR_SECTIONS, ADVANCED_SECTIONS);
+    private final String[] CAT_KEYS = {
+        "e33chat.config.cat.chat", "e33chat.config.cat.hud", "e33chat.config.cat.notify",
+        "e33chat.config.cat.sidebar", "e33chat.config.cat.advanced",
+    };
+
+    // 构建分类列表
+    private void buildCats() {
+        cats = new ArrayList<>();
+        for (int i = 0; i < CAT_KEYS.length; i++) {
+            List<Opt> opts = new ArrayList<>();
+            for (SectionDef s : CAT_SECTIONS.get(i)) {
+                opts.add(Opt.header(s.key()));
+                for (OptionDef d : s.opts()) opts.add(optOf(d));
+            }
+            if (i == 0) buildBlockedRows(opts);
+            cats.add(new Cat(CAT_KEYS[i], opts));
+        }
+    }
+
+    // 构建屏蔽玩家行
+    private void buildBlockedRows(List<Opt> chat) {
+        chat.add(Opt.header("e33chat.config.section.blocked"));
+        for (int i = 0; i < blockedPlayers.size(); i++) {
+            int idx = i;
+            chat.add(Opt.multi("e33chat.config.blocked_players", y -> {
+                EditBox box = new EditBox(font(), inputX, y, INPUT_W - 24, 20, Component.empty());
+                box.setValue(blockedPlayers.get(idx));
+                box.setMaxLength(32);
+                box.setResponder(s -> {
+                    if (idx < blockedPlayers.size() && !s.equals(blockedPlayers.get(idx))) {
+                        blockedPlayers.set(idx, s.trim());
+                        ChatMessageStore.purgeBlocked(blockedPlayers);
+                    }
+                });
+                Button rm = GuiCompat.button(Component.literal("✕"), b -> {
+                    blockedPlayers.remove(idx);
+                    ChatMessageStore.purgeBlocked(blockedPlayers);
+                    rebuild();
+                }, inputX + INPUT_W - 22, y, 20, 20);
+                return List.of(box, rm);
+            }, 1));
+        }
+        chat.add(Opt.multi("e33chat.config.blocked_add", y -> {
+            Button add = GuiCompat.button(Component.translatable("e33chat.config.blocked_add"), b -> {
+                blockedPlayers.add("");
+                rebuild();
+            }, inputX, y, 72, 20);
+            return List.of(add);
+        }, 1));
+    }
+
+    // 转换选项为控件
+    @SuppressWarnings("unchecked")
+    private Opt optOf(OptionDef d) {
+        return switch (d.kind()) {
+            case BOOL -> {
+                Ref<Boolean> r = (Ref<Boolean>) d.ref();
+                yield new Opt(d.key(), y -> mkBoolButton(y, r.getter()::get, r.setter()), d.previewColor(), d.ref());
+            }
+            case INT -> {
+                Ref<Integer> r = (Ref<Integer>) d.ref();
+                yield new Opt(d.key(), y -> mkIntBox(y, String.valueOf(r.getter().get()), d.min(), d.max(), d.maxLen(), r.setter()::accept),
+                    d.previewColor(), d.ref());
+            }
+            case SLIDER -> {
+                Ref<Integer> r = (Ref<Integer>) d.ref();
+                yield new Opt(d.key(), y -> mkIntSlider(y, r.getter()::get, r.setter()::accept, d.min(), d.max()), d.previewColor(), d.ref());
+            }
+            case HEX -> {
+                Ref<String> r = (Ref<String>) d.ref();
+                yield new Opt(d.key(), y -> mkHexBox(y, r.getter().get(), r.setter()), d.previewColor(), d.ref());
+            }
+            case TEXT -> {
+                Ref<String> r = (Ref<String>) d.ref();
+                yield new Opt(d.key(), y -> {
+                    EditBox box = new EditBox(font(), inputX, y, INPUT_W, 20, Component.empty());
+                    box.setValue(r.getter().get());
+                    box.setMaxLength(512);
+                    box.setResponder(r.setter()::accept);
+                    return box;
+                }, d.previewColor(), d.ref());
+            }
+            case PATTERN -> {
+                Ref<List<String>> r = (Ref<List<String>>) d.ref();
+                yield new Opt(d.key(), y -> mkPatternBox(y, new ArrayList<>(r.getter().get()), r.setter()), d.previewColor(), d.ref());
+            }
+            case ENUM_CYCLE -> {
+                Ref<String> r = (Ref<String>) d.ref();
+                yield new Opt(d.key(), y -> mkStyleButton(y, r.getter(), r.setter()), d.previewColor(), d.ref());
+            }
+            case THEME_CYCLE -> new Opt(d.key(), this::mkThemeButton, d.previewColor(), d.ref());
+            case TIME_SEP -> new Opt(d.key(), this::mkTimeSepButton, d.previewColor(), d.ref());
+            case BG_IMAGE -> Opt.multi(d.key(), y -> mkBgImageWidgets(y, (Ref<String>) d.ref()), 1);
+        };
+    }
+
+    // 构造配置界面
+    public ChatBubbleConfigScreenCore(ScreenHost host, Screen parent) {
+        this.host = host;
+        this.parent = parent;
+        loadFromConfig();
+        snapshotAll();
+        trackConfigFields();
+    }
+
+    // 初始化界面
+    public void init() {
+        var cfgNow = Services.config();
+        panelBgImage = cfgNow.panelBgImage() != null ? cfgNow.panelBgImage() : "";
+        panelBgOpacity = cfgNow.panelBgOpacity() != null ? cfgNow.panelBgOpacity() : 100;
+        panelBgCrop = cfgNow.panelBgCrop() != null ? cfgNow.panelBgCrop() : "";
+        if (!hudHidden) {
+            HudVisibility.push();
+            hudHidden = true;
+        }
+        buildCats();
+        scrollWidgets.clear();
+        dividerX = CAT_X + CAT_W + 12;
+        optLabelX = dividerX + 14;
+        previewX = width() - 26;
+        inputX = previewX - 8 - INPUT_W;
+        rightPane.setOffset(Mth.clamp(rightPane.offset(), 0, calcMaxScroll()));
+        treePane.setOffset(Mth.clamp(treePane.offset(), 0, calcTreeMaxScroll()));
+        int y = viewTop() - rightPane.offset();
+        for (Opt opt : visibleOpts()) {
+            if (opt.isHeader()) { y += HEADER_H; continue; }
+            if (opt.multiFactory() != null) {
+                for (AbstractWidget w : opt.multiFactory().create(y)) {
+                    w.visible = y >= viewTop() && y + 20 <= viewBottom();
+                    scrollWidgets.add(GuiCompat.addDrawableChild(host.screen(), w));
+                }
+                y += ROW_H * opt.rows();
+                continue;
+            }
+            AbstractWidget w = opt.factory().create(y);
+            w.visible = y >= viewTop() && y + 20 <= viewBottom();
+            scrollWidgets.add(GuiCompat.addDrawableChild(host.screen(), w));
+            y += ROW_H;
+        }
+        doneBtn = GuiCompat.addDrawableChild(host.screen(), GuiCompat.button(CommonComponents.GUI_DONE, btn -> doClose(),
+            width() / 2 - 100, height() - 32, 200, 20));
+        exitBtn = GuiCompat.addDrawableChild(host.screen(), GuiCompat.button(Component.translatable("e33chat.config.exit"), btn -> doExit(),
+            width() / 2 - 104, height() - 32, 100, 20));
+        saveBtn = GuiCompat.addDrawableChild(host.screen(), GuiCompat.button(Component.translatable("e33chat.config.save"), btn -> doClose(),
+            width() / 2 + 4, height() - 32, 100, 20));
+    }
+
+    // 切换分类
+    private void switchCategory(int idx) {
+        boolean same = idx == selectedCat && selectedSub == -1;
+        selectedCat = idx;
+        selectedSub = -1;
+        expanded[idx] = true;
+        if (!same) rebuild();
+    }
+
+    // 选择子分类
+    private void selectSub(int catIdx, int sub) {
+        boolean same = catIdx == selectedCat && sub == selectedSub;
+        selectedCat = catIdx;
+        selectedSub = sub;
+        expanded[catIdx] = true;
+        if (!same) rebuild();
+    }
+
+    // 重建界面
+    private void rebuild() {
+        rightPane.setOffset(0);
+        host.screen().setFocused(null);
+        GuiCompat.clearChildren(host.screen());
+        init();
+    }
+
+    // 获取可见选项
+    private List<Opt> visibleOpts() {
+        List<Opt> all = cats.get(selectedCat).opts();
+        if (selectedSub < 0) return all;
+        List<Opt> out = new ArrayList<>();
+        int seen = 0;
+        boolean in = false;
+        for (Opt o : all) {
+            if (o.isHeader()) {
+                if (seen == selectedSub) { in = true; seen++; continue; }
+                if (in) break;
+                seen++;
+                continue;
+            }
+            if (in) out.add(o);
+        }
+        return out;
+    }
+
+    // 创建主题按钮
+    private Button mkThemeButton(int y) {
+        return GuiCompat.button(
+            Component.translatable("e33chat.theme." + theme.name().toLowerCase()),
+            btn -> {
+                int next = (theme.ordinal() + 1) % ChatBubbleTheme.values().length;
+                theme = ChatBubbleTheme.values()[next];
+                btn.setMessage(Component.translatable("e33chat.theme." + theme.name().toLowerCase()));
+            }, inputX, y, INPUT_W, 20);
+    }
+
+    // 创建动画风格按钮
+    private Button mkStyleButton(int y, java.util.function.Supplier<String> getter, java.util.function.Consumer<String> setter) {
+        return GuiCompat.button(
+            Component.translatable("e33chat.config.anim_style." + getter.get()),
+            btn -> {
+                AnimationStyle[] values = AnimationStyle.values();
+                int next = (java.util.Arrays.asList(values).indexOf(AnimationStyle.valueOf(getter.get().toUpperCase())) + 1) % values.length;
+                setter.accept(values[next].name().toLowerCase());
+                btn.setMessage(Component.translatable("e33chat.config.anim_style." + getter.get()));
+            }, inputX, y, INPUT_W, 20);
+    }
+
+    // 设置颜色值
+    @SuppressWarnings("unchecked")
+    private static void setHexValue(Ref<?> ref, String hex) {
+        ((Ref<String>) ref).setter().accept(hex);
+    }
+
+    // 创建开关按钮
+    private Button mkBoolButton(int y, java.util.function.BooleanSupplier getter, java.util.function.Consumer<Boolean> setter) {
+        boolean v = getter.getAsBoolean();
+        return GuiCompat.button(
+            v ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF,
+            btn -> {
+                boolean nv = !getter.getAsBoolean();
+                setter.accept(nv);
+                btn.setMessage(nv ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
+            }, inputX, y, INPUT_W, 20);
+    }
+
+    // 创建整数滑块
+    private AbstractSliderButton mkIntSlider(int y, java.util.function.IntSupplier getter, java.util.function.IntConsumer setter, int min, int max) {
+        return new IntSlider(inputX, y, INPUT_W, 20, getter, setter, min, max);
+    }
+
+    // 整数滑块控件
+    private static class IntSlider extends AbstractSliderButton {
+        private final java.util.function.IntSupplier getter;
+        private final java.util.function.IntConsumer setter;
+        private final int min, max;
+        // 构造滑块
+        IntSlider(int x, int y, int w, int h, java.util.function.IntSupplier getter, java.util.function.IntConsumer setter, int min, int max) {
+            super(x, y, w, h, Component.literal(String.valueOf(getter.getAsInt())),
+                (getter.getAsInt() - min) / (double) (max - min));
+            this.getter = getter;
+            this.setter = setter;
+            this.min = min;
+            this.max = max;
+        }
+        // 应用滑块数值
+        @Override
+        protected void applyValue() {
+            setter.accept((int) Math.round(min + value * (max - min)));
+        }
+        // 更新滑块文本
+        @Override
+        protected void updateMessage() {
+            setMessage(Component.literal(String.valueOf(getter.getAsInt())));
+        }
+    }
+
+    private static final int[] TIME_SEP_PRESETS = {1, 5, 10, 15, 30, 0};
+
+    // 创建时间分隔按钮
+    private Button mkTimeSepButton(int y) {
+        int cur = timeSeparatorMinutes;
+        String label = cur == 0 ? Component.translatable("e33chat.config.time_separator.disable").getString()
+            : cur + " " + Component.translatable("e33chat.config.time_separator.minute").getString();
+        return GuiCompat.button(Component.literal(label), btn -> {
+            int idx = -1;
+            for (int i = 0; i < TIME_SEP_PRESETS.length; i++) {
+                if (TIME_SEP_PRESETS[i] == timeSeparatorMinutes) { idx = i; break; }
+            }
+            int next = TIME_SEP_PRESETS[(idx + 1) % TIME_SEP_PRESETS.length];
+            timeSeparatorMinutes = next;
+            String nl = next == 0 ? Component.translatable("e33chat.config.time_separator.disable").getString()
+                : next + " " + Component.translatable("e33chat.config.time_separator.minute").getString();
+            btn.setMessage(Component.literal(nl));
+        }, inputX, y, INPUT_W, 20);
+    }
+
+    // 创建背景图控件
+    private List<AbstractWidget> mkBgImageWidgets(int y, Ref<String> ref) {
+        String cur = ref.getter().get();
+        boolean hasImage = cur != null && !cur.isBlank();
+        List<AbstractWidget> out = new ArrayList<>();
+        if (!hasImage) {
+            out.add(GuiCompat.button(Component.translatable("e33chat.config.panel_bg_browse"), b ->
+                com.niuqu.chatbubble.compat.NativeFileDialog.pickImage(f -> {
+                    if (f == null || !f.isFile()) return;
+                    ref.setter().accept(f.getAbsolutePath());
+                    var cfg = Services.config();
+                    Services.saveConfig(cfg.withPanelBg(f.getAbsolutePath(), cfg.panelBgOpacity(), null));
+                    host.openPanelCrop();
+                }), inputX, y, INPUT_W, 20));
+            return out;
+        }
+        int half = (INPUT_W - 4) / 2;
+        out.add(GuiCompat.button(Component.translatable("e33chat.config.panel_bg_adjust"), b ->
+            host.openPanelCrop(),
+            inputX, y, half, 20));
+        out.add(GuiCompat.button(Component.translatable("e33chat.config.panel_bg_clear"), b -> {
+            ref.setter().accept("");
+            panelBgCrop = "";
+            var cfg = Services.config();
+            Services.saveConfig(cfg.withPanelBg("", cfg.panelBgOpacity(), null));
+            rebuild();
+        }, inputX + half + 4, y, INPUT_W - half - 4, 20));
+        return out;
+    }
+
+    // 创建颜色输入框
+    private EditBox mkHexBox(int y, String initial, java.util.function.Consumer<String> onChange) {
+        EditBox box = new EditBox(font(), inputX, y, INPUT_W, 20, Component.empty());
+        box.setValue(initial);
+        box.setMaxLength(7);
+        box.setResponder(s -> {
+            if (!s.matches("#?[0-9a-fA-F]{0,6}")) return;
+            if (s.length() == 6 && !s.startsWith("#")) {
+                box.setValue("#" + s);
+                onChange.accept("#" + s);
+            } else if (s.length() == 7) {
+                onChange.accept(s);
+            }
+        });
+        return box;
+    }
+
+    // 创建整数输入框
+    private EditBox mkIntBox(int y, String initial, int min, int max, int maxLen, java.util.function.IntConsumer onChange) {
+        EditBox box = new EditBox(font(), inputX, y, INPUT_W, 20, Component.empty());
+        box.setValue(initial);
+        box.setMaxLength(maxLen);
+        box.setResponder(s -> {
+            if (!s.matches("\\d*")) return;
+            try {
+                int v = Integer.parseInt(s);
+                if (v >= min && v <= max) onChange.accept(v);
+            } catch (NumberFormatException ignored) {}
+        });
+        return box;
+    }
+
+    // 创建模式输入框
+    private EditBox mkPatternBox(int y, List<String> initial, java.util.function.Consumer<List<String>> onChange) {
+        EditBox box = new EditBox(font(), inputX, y, INPUT_W, 20, Component.empty());
+        box.setValue(String.join(", ", initial));
+        box.setMaxLength(200);
+        box.setResponder(s -> {
+            List<String> parts = new ArrayList<>();
+            for (String part : s.split(",")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) parts.add(trimmed);
+            }
+            onChange.accept(parts);
+        });
+        return box;
+    }
+
+    // 渲染界面
+    public void render(Object g, int mouseX, int mouseY, float partialTick) {
+        ColoredTextureRenderer.drawWithAlpha(g,
+            UiTextureManager.id(UiElement.CONFIG_BG, ChatBubbleTheme.DARK),
+            0, 0, width(), height(), 0xC0 / 255f);
+        tickAnims();
+        GuiTextApi.drawText(g, title, width() / 2 - font().width(title) / 2, 14, c().configTitle(), false);
+        String tooltipKey = null;
+        GuiTextApi.scissorOn(g, CAT_X, START_Y, dividerX, viewBottom());
+        int ly = START_Y - treePane.offset();
+        for (int i = 0; i < cats.size(); i++) {
+            boolean sel = i == selectedCat;
+            boolean hover = mouseX >= CAT_X && mouseX <= CAT_X + CAT_W && mouseY >= ly && mouseY < ly + CAT_ROW_H;
+            if (sel || hover)
+                ColoredTextureRenderer.drawWithAlpha(g, UiTextureManager.id(UiElement.HOVER_BG, ChatBubbleTheme.DARK),
+                    CAT_X, ly, CAT_W, CAT_ROW_H, 1f);
+            if (sel)
+                GuiApi.fill(g, CAT_X, ly, CAT_X + 2, ly + CAT_ROW_H, c().configTitle());
+            drawTriangle(g, CAT_X + 6, ly + (CAT_ROW_H - 5) / 2, expanded[i],
+                sel ? c().configTitle() : c().configLabel());
+            GuiTextApi.drawText(g, Component.translatable(cats.get(i).key()), CAT_X + 18, ly + (CAT_ROW_H - 8) / 2,
+                sel ? c().configTitle() : c().configLabel(), false);
+            ly += CAT_ROW_H;
+            if (expanded[i]) {
+                int sub = 0;
+                for (Opt o : cats.get(i).opts()) {
+                    if (!o.isHeader()) continue;
+                    boolean selSub = i == selectedCat && sub == selectedSub;
+                    boolean sh = mouseX >= CAT_X + 14 && mouseX <= CAT_X + CAT_W && mouseY >= ly && mouseY < ly + SUB_ROW_H;
+                    if (selSub || sh)
+                        ColoredTextureRenderer.drawWithAlpha(g, UiTextureManager.id(UiElement.HOVER_BG, ChatBubbleTheme.DARK),
+                            CAT_X + 14, ly, CAT_W - 14, SUB_ROW_H, 1f);
+                    if (selSub)
+                        GuiApi.fill(g, CAT_X + 14, ly, CAT_X + 16, ly + SUB_ROW_H, c().configTitle());
+                    GuiTextApi.drawText(g, Component.translatable(o.key()), CAT_X + 24, ly + (SUB_ROW_H - 8) / 2,
+                        (selSub || sh) ? c().configTitle() : c().configLabel(), false);
+                    sub++;
+                    ly += SUB_ROW_H;
+                }
+            }
+        }
+        GuiTextApi.scissorOff(g);
+        drawBar(g, tTrackX(), START_Y, viewBottom(), tTotalH(), treePane.offset(), calcTreeMaxScroll(), mouseX, mouseY, treePane.dragging());
+        ColoredTextureRenderer.drawWithAlpha(g, UiTextureManager.id(UiElement.DIVIDER, ChatBubbleTheme.DARK),
+            dividerX, START_Y - 6, 1, viewBottom() - (START_Y - 6), 1f);
+        if (showPreview()) drawBubblePreview(g);
+        GuiTextApi.scissorOn(g, optLabelX - 4, viewTop(), width(), viewBottom());
+        int y = viewTop() - rightPane.offset();
+        for (Opt opt : visibleOpts()) {
+            if (opt.isHeader()) {
+                Component label = Component.translatable(opt.key());
+                GuiTextApi.drawText(g, label, optLabelX, y + 11, c().configLabel(), false);
+                int lineX = optLabelX + font().width(label) + 8;
+                int lineEnd = optLabelX + optAreaW() + 4;
+                if (lineX < lineEnd)
+                    ColoredTextureRenderer.drawWithAlpha(g, UiTextureManager.id(UiElement.DIVIDER, ChatBubbleTheme.DARK),
+                        lineX, y + 15, lineEnd - lineX, 1, 1f);
+                y += HEADER_H;
+                continue;
+            }
+            GuiTextApi.drawText(g, Component.translatable(opt.key()), optLabelX, y + 6, c().configLabel(), false);
+            if (opt.previewColor() != null) {
+                drawPreview(g, y + 3, opt.previewColor().get());
+                int px = paletteX();
+                for (int i = 0; i < PALETTE.length; i++) {
+                    int bx = px + i * 10, by = y + 12;
+                    GuiApi.fill(g, bx, by, bx + 8, by + 8, c().iconHover());
+                    GuiApi.fill(g, bx + 1, by + 1, bx + 7, by + 7, ChatBubbleConfig.parseHexColor(PALETTE[i], 0xFF000000));
+                }
+            }
+            if (y >= viewTop() && y + 20 <= viewBottom()
+                && mouseX >= optLabelX - 4 && mouseX <= inputX - 10 && mouseY >= y && mouseY <= y + 20)
+                tooltipKey = opt.key() + ".desc";
+            y += ROW_H;
+        }
+        GuiTextApi.scissorOff(g);
+        drawBar(g, rTrackX(), viewTop(), viewBottom(), rTotalH(), rightPane.offset(), calcMaxScroll(), mouseX, mouseY, rightPane.dragging());
+        int changed = changeCount();
+        doneBtn.visible = changed == 0;
+        exitBtn.visible = changed > 0;
+        saveBtn.visible = changed > 0;
+        if (changed > 0)
+            GuiTextApi.drawText(g, Component.translatable("e33chat.config.changed", changed),
+                width() / 2 + 112, height() - 26, c().configLabel(), false);
+        if (tooltipKey != null)
+            GuiTextApi.tooltip(g, Component.translatable(tooltipKey), mouseX, mouseY);
+        host.renderChildren(g, mouseX, mouseY, partialTick);
+    }
+
+    // 绘制气泡预览
+    private void drawBubblePreview(Object g) {
+        int top = START_Y;
+        int other = ChatBubbleConfig.parseHexColor(otherBubbleColor, 0xFF4A4A4A);
+        int own = ChatBubbleConfig.parseHexColor(ownBubbleColor, ACCENT);
+        int otherT = ChatBubbleConfig.parseHexColor(otherTextColor, 0xFFFFFFFF);
+        int ownT = ChatBubbleConfig.parseHexColor(ownTextColor, 0xFFFFFFFF);
+        float rad = bubbleCornerRadius;
+        Component otherMsg = Component.translatable("e33chat.config.preview.sample_other");
+        Component ownMsg = Component.translatable("e33chat.config.preview.sample_own");
+        int maxW = (optAreaW() - 8) / 2;
+        int ow = Math.min(font().width(otherMsg) + 8, maxW);
+        RoundRectRenderer.fill(g, optLabelX, top + 4, optLabelX + ow, top + 18, rad, other);
+        GuiTextApi.drawText(g, otherMsg, optLabelX + 4, top + 7, otherT, false);
+        int mw = Math.min(font().width(ownMsg) + 8, maxW);
+        int mx = optLabelX + optAreaW() - mw;
+        RoundRectRenderer.fill(g, mx, top + 22, mx + mw, top + 36, rad, own);
+        GuiTextApi.drawText(g, ownMsg, mx + 4, top + 25, ownT, false);
+        ColoredTextureRenderer.drawWithAlpha(g, UiTextureManager.id(UiElement.DIVIDER, ChatBubbleTheme.DARK),
+            optLabelX - 4, top + PREVIEW_H - 1, optAreaW() + 8, 1, 1f);
+    }
+
+    // 绘制颜色预览
+    private void drawPreview(Object g, int y, String hex) {
+        int color = ChatBubbleConfig.parseHexColor(hex, 0xFF000000);
+        GuiApi.fill(g, previewX, y, previewX + 14, y + 14, c().iconHover());
+        GuiApi.fill(g, previewX + 1, y + 1, previewX + 13, y + 13, color);
+    }
+
+    // 绘制展开三角
+    private void drawTriangle(Object g, int x, int y, boolean down, int color) {
+        if (down) {
+            GuiApi.fill(g, x, y, x + 5, y + 1, color);
+            GuiApi.fill(g, x + 1, y + 1, x + 4, y + 2, color);
+            GuiApi.fill(g, x + 2, y + 2, x + 3, y + 3, color);
+        } else {
+            GuiApi.fill(g, x, y, x + 1, y + 1, color);
+            GuiApi.fill(g, x, y + 1, x + 2, y + 2, color);
+            GuiApi.fill(g, x, y + 2, x + 3, y + 3, color);
+            GuiApi.fill(g, x, y + 3, x + 2, y + 4, color);
+            GuiApi.fill(g, x, y + 4, x + 1, y + 5, color);
+        }
+    }
+
+    // 跳过背景渲染
+    public void renderBackground(Object g, int mouseX, int mouseY, float partialTick) {
+    }
+
+    // 跳过背景渲染
+    public void renderBackground(Object g) {
+    }
+
+    // 处理鼠标点击
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        button = InputCompat.glfwButton(button);
+        int w = SCROLLBAR_W;
+        int rMax = calcMaxScroll();
+        if (rMax > 0 && mouseX >= rTrackX() && mouseX < rTrackX() + w
+                && mouseY >= viewTop() && mouseY < viewBottom()) {
+            int th = sbThumbH(rTrackH(), rTotalH());
+            int ty = sbThumbY(viewTop(), rTrackH(), th, rightPane.offset(), rMax);
+            if (mouseY < ty) startR(rightPane.offset() - rTrackH(), 120);
+            else if (mouseY > ty + th) startR(rightPane.offset() + rTrackH(), 120);
+            else rightPane.dragStart((int) mouseY, rightPane.offset());
+            return true;
+        }
+        int tMax = calcTreeMaxScroll();
+        if (tMax > 0 && mouseX >= tTrackX() && mouseX < tTrackX() + w
+                && mouseY >= START_Y && mouseY < viewBottom()) {
+            int th = sbThumbH(tTrackH(), tTotalH());
+            int ty = sbThumbY(START_Y, tTrackH(), th, treePane.offset(), tMax);
+            if (mouseY < ty) startT(treePane.offset() - tTrackH(), 120);
+            else if (mouseY > ty + th) startT(treePane.offset() + tTrackH(), 120);
+            else treePane.dragStart((int) mouseY, treePane.offset());
+            return true;
+        }
+        if (button == 0) {
+            int ly = START_Y - treePane.offset();
+            for (int i = 0; i < cats.size(); i++) {
+                if (mouseY >= ly && mouseY < ly + CAT_ROW_H && mouseX >= CAT_X && mouseX <= CAT_X + CAT_W) {
+                    if (mouseX < CAT_X + 16) {
+                        expanded[i] = !expanded[i];
+                    } else {
+                        switchCategory(i);
+                    }
+                    return true;
+                }
+                ly += CAT_ROW_H;
+                if (expanded[i]) {
+                    int sub = 0;
+                    for (Opt o : cats.get(i).opts()) {
+                        if (!o.isHeader()) continue;
+                        if (mouseY >= ly && mouseY < ly + SUB_ROW_H && mouseX >= CAT_X + 14 && mouseX <= CAT_X + CAT_W) {
+                            selectSub(i, sub);
+                            return true;
+                        }
+                        sub++;
+                        ly += SUB_ROW_H;
+                    }
+                }
+            }
+            int px = paletteX();
+            if (mouseX >= px && mouseX < px + PALETTE_W) {
+                int y = viewTop() - rightPane.offset();
+                int wi = 0;
+                for (Opt opt : visibleOpts()) {
+                    if (opt.isHeader()) { y += HEADER_H; continue; }
+                    if (opt.previewColor() != null && mouseY >= y + 12 && mouseY < y + 20) {
+                        int idx = Mth.clamp((int) (mouseX - px) / 10, 0, PALETTE.length - 1);
+                        String hex = PALETTE[idx];
+                        if (Ref.class.isInstance(opt.value())) {
+                            Ref ref = (Ref) opt.value();
+                            if (ref.getter().get() instanceof String) setHexValue(ref, hex);
+                        }
+                        if (wi < scrollWidgets.size() && scrollWidgets.get(wi) instanceof EditBox eb)
+                            eb.setValue(hex);
+                        return true;
+                    }
+                    wi++;
+                    y += ROW_H;
+                }
+            }
+        }
+        return false;
+    }
+
+    // 处理滚轮滚动
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (mouseX < dividerX) {
+            if (calcTreeMaxScroll() <= 0) return false;
+            treePane.wheel(scrollY, calcTreeMaxScroll(), 120);
+            return true;
+        }
+        if (calcMaxScroll() <= 0) return false;
+        rightPane.wheel(scrollY, calcMaxScroll(), 120);
+        return true;
+    }
+
+    // 处理鼠标拖拽
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
+        if (rightPane.dragging()) {
+            rightPane.dragTo((int) mouseY, rTrackH(), rTotalH(), calcMaxScroll(), 80);
+            return true;
+        }
+        if (treePane.dragging()) {
+            treePane.dragTo((int) mouseY, tTrackH(), tTotalH(), calcTreeMaxScroll(), 80);
+            return true;
+        }
+        return false;
+    }
+
+    // 处理鼠标释放
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        rightPane.dragEnd();
+        treePane.dragEnd();
+        return false;
+    }
+
+    // 保存并关闭
+    private void doClose() {
+        saveAll();
+        host.openScreen(parent);
+    }
+
+    // 放弃改动并关闭
+    private void doExit() {
+        revertAll();
+        host.openScreen(parent);
+    }
+
+    // 界面移除处理
+    public void removed() {
+        if (hudHidden) {
+            HudVisibility.pop();
+            hudHidden = false;
+        }
+    }
+
+    // 界面关闭处理
+    public void onClose() {
+        close();
+    }
+
+    // 关闭界面确认（确认对话框降级为直接放弃改动）
+    public void close() {
+        int changed = changeCount();
+        if (changed > 0) doExit();
+        else doClose();
+    }
+}

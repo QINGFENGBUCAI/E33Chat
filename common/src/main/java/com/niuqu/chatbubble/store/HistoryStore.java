@@ -1,0 +1,320 @@
+package com.niuqu.chatbubble.store;
+import com.google.gson.Gson;
+import com.google.gson.reflect.TypeToken;
+import com.niuqu.chatbubble.E33Log;
+import com.niuqu.chatbubble.service.Services;
+import com.niuqu.chatbubble.store.ChatMessageStore.ChatMessage;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+// 历史存储工具
+public final class HistoryStore {
+    // 私有构造
+    private HistoryStore() {}
+
+    private static final Gson GSON = new Gson();
+
+    public static java.util.function.Supplier<java.io.File> gameDirSupplier = null;
+
+    // 获取游戏目录
+    private static java.io.File gameDir() {
+        if (gameDirSupplier != null) return gameDirSupplier.get();
+        return Minecraft.getInstance().gameDirectory;
+    }
+
+    // 获取历史文件
+    public static File getHistoryFile(String worldKey) {
+        String safe = worldKey.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
+        return new File(gameDir(),
+            "e33chat/history/" + safe + "_" + sha256Short(worldKey) + ".json");
+    }
+
+    // 获取旧版历史文件
+    public static File getLegacyHistoryFile(String worldKey) {
+        String safe = worldKey.replaceAll("[^a-zA-Z0-9_.\\-]", "_");
+        String hash = Integer.toHexString(worldKey.hashCode());
+        return new File(gameDir(),
+            "e33chat/history/" + safe + "_" + hash + ".json");
+    }
+
+    // 计算短哈希
+    static String sha256Short(String s) {
+        try {
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(s.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 8; i++) sb.append(String.format("%02x", d[i]));
+            return sb.toString();
+        } catch (Exception e) {
+            return Integer.toHexString(s.hashCode());
+        }
+    }
+
+    // 判断敏感命令
+    public static boolean isSensitiveCommand(String text) {
+        if (text == null) return false;
+        String s = ChatFormatting.stripFormatting(text);
+        if (s == null) return false;
+        s = s.trim();
+        if (!s.startsWith("/")) return false;
+        int sp = s.indexOf(' ');
+        String cmd = sp < 0 ? s.substring(1) : s.substring(1, sp);
+        if (cmd.isEmpty()) return false;
+        switch (cmd.toLowerCase(java.util.Locale.ROOT)) {
+            case "login": case "l": case "register": case "reg":
+            case "auth": case "password": case "passwd":
+            case "changepassword": case "changepass": case "cp":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // 序列化消息行
+    public static String toLine(ChatMessageStore.ChatMessage msg) {
+        if (isSensitiveCommand(msg.content().getString())) return null;
+        java.util.Map<String, Object> obj = new java.util.LinkedHashMap<>();
+        obj.put("time", msg.time());
+        obj.put("uuid", msg.senderUUID() != null ? msg.senderUUID().toString() : "");
+        String senderJson = null, contentJson = null;
+        try {
+            senderJson = Services.toJson(msg.senderName());
+            contentJson = Services.toJson(msg.content());
+        } catch (Throwable ignored) {
+        }
+        if (senderJson != null) obj.put("senderJson", senderJson);
+        else obj.put("sender", msg.senderName().getString());
+        if (contentJson != null) obj.put("contentJson", contentJson);
+        else obj.put("content", msg.content().getString());
+        obj.put("own", msg.isOwn());
+        obj.put("system", msg.isSystem());
+        if (msg.replyContent() != null) obj.put("replyContent", msg.replyContent());
+        if (msg.replySender() != null) obj.put("replySender", msg.replySender());
+        if (msg.rawPlayerName() != null) obj.put("rawPlayerName", msg.rawPlayerName());
+        if (msg.whisper()) obj.put("whisper", true);
+        if (msg.whisperPartner() != null) obj.put("whisperPartner", msg.whisperPartner());
+        if (msg.group() != null) obj.put("group", msg.group());
+        return GSON.toJson(obj);
+    }
+
+    // 反序列化消息行
+    public static ChatMessageStore.ChatMessage fromLine(String line) {
+        if (line.startsWith("{")) return fromJsonLine(line);
+        String[] parts = line.split("\t", -1);
+        if (parts.length < 3) return null;
+        long millis;
+        try {
+            millis = java.time.LocalDateTime.parse(parts[0], DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        } catch (Exception e) {
+            return null;
+        }
+        String flags = parts.length > 3 ? parts[3] : "";
+        String content = unescapeField(parts[2]);
+        if (content.isBlank()) return null;
+        boolean whisper = flags.contains("W");
+        String partner = null;
+        String replySender = null;
+        String replyContent = null;
+        if (whisper && parts.length > 4) partner = unescapeField(parts[4]);
+        if (parts.length > 5) replySender = unescapeField(parts[5]);
+        if (parts.length > 6) replyContent = unescapeField(parts[6]);
+        return new ChatMessage(
+            new UUID(0, 0),
+            parseStyledText(unescapeField(parts[1])),
+            parseStyledText(content),
+            millis,
+            flags.contains("M"),
+            flags.contains("S"),
+            replyContent, replySender, "", 1, null,
+            whisper, partner, null
+        );
+    }
+
+    // 解析JSON消息行
+    static ChatMessageStore.ChatMessage fromJsonLine(String line) {
+        Map<String, Object> obj;
+        try {
+            obj = GSON.fromJson(line, new TypeToken<Map<String, Object>>(){}.getType());
+        } catch (Exception e) {
+            return null;
+        }
+        if (obj == null) return null;
+        Object timeObj = obj.get("time");
+        if (!(timeObj instanceof Number)) return null;
+        UUID uuid = null;
+        try { uuid = UUID.fromString(String.valueOf(obj.get("uuid"))); } catch (Exception ignored) {}
+        Component senderName = componentFrom(obj, "senderJson", "sender");
+        Component content = componentFrom(obj, "contentJson", "content");
+        if (content == null || content.getString().isBlank()) return null;
+        return new ChatMessage(
+            uuid != null ? uuid : new UUID(0, 0),
+            senderName != null ? senderName : Component.literal(""),
+            content,
+            ((Number) timeObj).longValue(),
+            Boolean.TRUE.equals(obj.get("own")),
+            Boolean.TRUE.equals(obj.get("system")),
+            (String) obj.get("replyContent"),
+            (String) obj.get("replySender"),
+            "",
+            1,
+            (String) obj.get("rawPlayerName"),
+            Boolean.TRUE.equals(obj.get("whisper")),
+            (String) obj.get("whisperPartner"),
+            (String) obj.get("group")
+        );
+    }
+
+    // 解析文本组件
+    static Component componentFrom(Map<String, Object> obj, String jsonKey, String textKey) {
+        String json = (String) obj.get(jsonKey);
+        if (json != null) {
+            try {
+                Component decoded = Services.fromJson(json);
+                if (decoded != null) return decoded;
+            } catch (Exception ignored) {}
+        }
+        String text = (String) obj.get(textKey);
+        return text != null ? parseStyledText(text) : null;
+    }
+
+    // 转义字段
+    static String escapeField(String s) {
+        return s.replace("\\", "\\\\").replace("\t", "\\t").replace("\r", "\\r").replace("\n", "\\n");
+    }
+
+    // 还原转义字段
+    static String unescapeField(String s) {
+        if (s.indexOf('\\') < 0) return s;
+        StringBuilder out = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\\' && i + 1 < s.length()) {
+                char n = s.charAt(i + 1);
+                if (n == 't') { out.append('\t'); i++; continue; }
+                if (n == 'n') { out.append('\n'); i++; continue; }
+                if (n == 'r') { out.append('\r'); i++; continue; }
+                if (n == '\\') { out.append('\\'); i++; continue; }
+            }
+            out.append(c);
+        }
+        return out.toString();
+    }
+
+    // 解析带样式文本
+    public static Component parseStyledText(String s) {
+        MutableComponent out = Component.empty();
+        Style style = Style.EMPTY;
+        StringBuilder buf = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == '§' && i + 1 < s.length()) {
+                if (buf.length() > 0) {
+                    out.append(Component.literal(buf.toString()).withStyle(style));
+                    buf.setLength(0);
+                }
+                Style next = applySectionCode(style, s.charAt(i + 1));
+                if (next == null) {
+                    buf.append(ch).append(s.charAt(i + 1));
+                } else {
+                    style = next;
+                }
+                i++;
+            } else {
+                buf.append(ch);
+            }
+        }
+        if (buf.length() > 0) out.append(Component.literal(buf.toString()).withStyle(style));
+        return out;
+    }
+
+    // 应用颜色代码
+    static Style applySectionCode(Style style, char code) {
+        switch (Character.toLowerCase(code)) {
+            case '0': return style.withColor(ChatFormatting.BLACK);
+            case '1': return style.withColor(ChatFormatting.DARK_BLUE);
+            case '2': return style.withColor(ChatFormatting.DARK_GREEN);
+            case '3': return style.withColor(ChatFormatting.DARK_AQUA);
+            case '4': return style.withColor(ChatFormatting.DARK_RED);
+            case '5': return style.withColor(ChatFormatting.DARK_PURPLE);
+            case '6': return style.withColor(ChatFormatting.GOLD);
+            case '7': return style.withColor(ChatFormatting.GRAY);
+            case '8': return style.withColor(ChatFormatting.DARK_GRAY);
+            case '9': return style.withColor(ChatFormatting.BLUE);
+            case 'a': return style.withColor(ChatFormatting.GREEN);
+            case 'b': return style.withColor(ChatFormatting.AQUA);
+            case 'c': return style.withColor(ChatFormatting.RED);
+            case 'd': return style.withColor(ChatFormatting.LIGHT_PURPLE);
+            case 'e': return style.withColor(ChatFormatting.YELLOW);
+            case 'f': return style.withColor(ChatFormatting.WHITE);
+            case 'k': return style.withObfuscated(true);
+            case 'l': return style.withBold(true);
+            case 'm': return style.withStrikethrough(true);
+            case 'n': return style.withUnderlined(true);
+            case 'o': return style.withItalic(true);
+            case 'r': return Style.EMPTY;
+            default: return null;
+        }
+    }
+
+    // 加载旧版历史
+    public static List<ChatMessageStore.ChatMessage> loadLegacyFile(File f) {
+        List<ChatMessage> out = new ArrayList<>();
+        try (Reader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)) {
+            List<Map<String, Object>> list = GSON.fromJson(r, new TypeToken<List<Map<String, Object>>>(){}.getType());
+            if (list == null) return out;
+            java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+            java.time.LocalDate day = java.time.Instant.ofEpochMilli(f.lastModified())
+                .atZone(zone).toLocalDate();
+            LocalTime latest = null;
+            for (int i = list.size() - 1; i >= 0; i--) {
+                Map<String, Object> obj = list.get(i);
+                try {
+                    UUID uuid = UUID.fromString((String) obj.get("senderUUID"));
+                    Component senderName = null;
+                    String snJson = (String) obj.get("senderNameJson");
+                    if (snJson != null) {
+                        try { senderName = Services.fromJson(snJson); } catch (Exception ignored2) {}
+                    }
+                    if (senderName == null) senderName = Component.literal((String) obj.get("senderName"));
+                    Component content = Services.fromJson((String) obj.get("content"));
+                    if (content == null) content = Component.literal("");
+                    if (content.getString().isBlank()) continue;
+                    LocalTime t = LocalTime.parse((String) obj.get("time"), DateTimeFormatter.ISO_LOCAL_TIME);
+                    if (latest != null && t.isAfter(latest)) day = day.minusDays(1);
+                    latest = t;
+                    long millis = java.time.LocalDateTime.of(day, t).atZone(zone).toInstant().toEpochMilli();
+                    boolean isOwn = (Boolean) obj.getOrDefault("isOwn", false);
+                    boolean isSystem = (Boolean) obj.getOrDefault("isSystem", false);
+                    String replyContent = (String) obj.get("replyContent");
+                    String replySender = (String) obj.get("replySender");
+                    String rawPlayerName = (String) obj.get("rawPlayerName");
+                    boolean whisper = Boolean.TRUE.equals(obj.get("whisper"));
+                    String whisperPartner = (String) obj.get("whisperPartner");
+                    out.add(0, new ChatMessage(uuid, senderName, content, millis,
+                        isOwn, isSystem, replyContent, replySender, "", 1, rawPlayerName,
+                        whisper, whisperPartner, null));
+                } catch (Exception e) { E33Log.warn("[e33chat] Failed to read/write chat history", e); }
+            }
+        } catch (Exception e) { E33Log.warn("[e33chat] Failed to read/write chat history", e); }
+        return out;
+    }
+
+    // 判断历史是否过期
+    public static boolean isExpired(long fileMtime, long now, int retentionDays) {
+        return retentionDays > 0 && now - fileMtime > retentionDays * 24L * 3600_000L;
+    }
+}
