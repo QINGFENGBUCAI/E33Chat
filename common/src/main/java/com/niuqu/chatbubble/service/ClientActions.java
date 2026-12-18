@@ -50,6 +50,8 @@ public final class ClientActions {
             case "join": return ChatNetwork.GROUP_JOIN;
             case "leave": return ChatNetwork.GROUP_LEAVE;
             case "delete": return ChatNetwork.GROUP_DELETE;
+            case "createprivate": return ChatNetwork.GROUP_CREATE_PRIVATE;
+            case "members": return ChatNetwork.GROUP_MEMBERS;
             default: return ChatNetwork.GROUP_CREATE;
         }
     }
@@ -110,14 +112,33 @@ public final class ClientActions {
 
     // 打开文件
     public static void openFile(java.io.File file) {
+        if (file == null) return;
         try {
-            Object platform = Class.forName("net.minecraft.Util").getMethod("getPlatform").invoke(null);
-            for (Method m : platform.getClass().getMethods()) {
-                if (!"openFile".equals(m.getName()) || m.getParameterCount() != 1) continue;
-                m.invoke(platform, file);
+            Class<?> blaze = Class.forName("com.mojang.blaze3d.Blaze3D");
+            try {
+                blaze.getMethod("openPath", java.nio.file.Path.class).invoke(null, file.toPath());
                 return;
+            } catch (Throwable ignored) {
             }
+            blaze.getMethod("openUri", java.net.URI.class).invoke(null, file.toURI());
+            return;
         } catch (Throwable ignored) {
+        }
+        for (String name : new String[]{"net.minecraft.util.Util", "net.minecraft.Util"}) {
+            try {
+                Object platform = Class.forName(name).getMethod("getPlatform").invoke(null);
+                for (Method m : platform.getClass().getMethods()) {
+                    if (!"openFile".equals(m.getName()) || m.getParameterCount() != 1) continue;
+                    m.invoke(platform, file);
+                    return;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            java.awt.Desktop.getDesktop().open(file);
+        } catch (Throwable ignored) {
+            E33Log.info("[e33chat] openFile unavailable: {}", file);
         }
     }
 

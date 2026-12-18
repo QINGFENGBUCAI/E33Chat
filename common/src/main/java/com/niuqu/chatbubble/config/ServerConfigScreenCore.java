@@ -4,6 +4,7 @@ import com.niuqu.chatbubble.chat.TemplateMatcher;
 import com.niuqu.chatbubble.compat.GuiCompat;
 import com.niuqu.chatbubble.compat.ScreenCore;
 import com.niuqu.chatbubble.compat.ScreenHost;
+import com.niuqu.chatbubble.render.Animation;
 import com.niuqu.chatbubble.render.ChatBubbleTheme;
 import com.niuqu.chatbubble.render.GuiApi;
 import com.niuqu.chatbubble.render.GuiTextApi;
@@ -23,7 +24,6 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -482,8 +482,8 @@ public class ServerConfigScreenCore implements ScreenCore {
             hudHidden = true;
         }
         buildRows();
-        rightPane.setOffset(Mth.clamp(rightPane.offset(), 0, calcMaxScroll()));
-        treePane.setOffset(Mth.clamp(treePane.offset(), 0, calcTreeMaxScroll()));
+        rightPane.setOffset(Animation.clamp(rightPane.offset(), 0, calcMaxScroll()));
+        treePane.setOffset(Animation.clamp(treePane.offset(), 0, calcTreeMaxScroll()));
         doneBtn = GuiCompat.addDrawableChild(host.screen(), GuiCompat.button(CommonComponents.GUI_DONE,
             b -> doClose(), width() / 2 - 100, height() - 32, 200, 20));
         exitBtn = GuiCompat.addDrawableChild(host.screen(), GuiCompat.button(
@@ -518,7 +518,7 @@ public class ServerConfigScreenCore implements ScreenCore {
             for (GuiEventListener w : row.widgets()) {
                 if (w instanceof AbstractWidget cw) {
                     cw.setY(y);
-                    cw.visible = y >= viewTop() && y + row.height() <= viewBottom();
+                    GuiCompat.setVisible(cw, y >= viewTop() && y + row.height() <= viewBottom());
                 }
             }
             y += row.height();
@@ -731,9 +731,9 @@ public class ServerConfigScreenCore implements ScreenCore {
         drawBar(g, rTrackX(), viewTop(), viewBottom(), rTotalH(), rightPane.offset(), calcMaxScroll(),
             mouseX, mouseY, rightPane.dragging());
         int changed = changeCount();
-        doneBtn.visible = changed == 0;
-        exitBtn.visible = changed > 0;
-        saveBtn.visible = changed > 0;
+        GuiCompat.setVisible(doneBtn, changed == 0);
+        GuiCompat.setVisible(exitBtn, changed > 0);
+        GuiCompat.setVisible(saveBtn, changed > 0);
         host.renderChildren(g, mouseX, mouseY, partialTick);
         if (changed > 0)
             GuiTextApi.drawText(g, Component.translatable("e33chat.config.changed", changed),

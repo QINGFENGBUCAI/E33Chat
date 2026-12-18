@@ -1,8 +1,10 @@
 package com.niuqu.chatbubble.ui;
 
+import com.niuqu.chatbubble.render.Animation;
 import com.niuqu.chatbubble.service.Identifiers;
 import com.niuqu.chatbubble.service.Services;
 import com.niuqu.chatbubble.texture.ColoredTextureRenderer;
+import net.minecraft.client.Minecraft;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -44,9 +46,15 @@ public final class ChatUiShared {
         }
     }
 
+    // 限制面板横坐标
+    public static int clampPanelX(int px, int pw, int panelX, int panelW) {
+        int screenW = Minecraft.getInstance().getWindow().getGuiScaledWidth();
+        int max = Math.min(panelX + panelW - pw - 2, screenW - pw - 2);
+        return Animation.clamp(px, Math.min(panelX + 2, max), max);
+    }
+
     // 记录输入框位置
-    public static void setInputPosition(int x, int y) {
-        inputX = x;
+    public static void setInputPosition(int x, int y) {        inputX = x;
         inputY = y;
     }
 

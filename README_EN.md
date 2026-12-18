@@ -7,11 +7,11 @@
 </p>
 
 <p align="center">
-  <img alt="MC" src="https://img.shields.io/badge/MC-1.20.1--26.3-green">
+  <img alt="MC" src="https://img.shields.io/badge/MC-1.20.1--26.4-green">
   <img alt="Loader" src="https://img.shields.io/badge/Loader-Fabric%20%7C%20NeoForge-orange">
   <img alt="Side" src="https://img.shields.io/badge/Side-Client%20required,%20server%20optional-blue">
   <img alt="Java" src="https://img.shields.io/badge/Java-17%2B%20%7C%2021%2B%20%7C%2025-yellow">
-  <img alt="Version" src="https://img.shields.io/badge/Version-2.4.25--pre7-informational">
+  <img alt="Version" src="https://img.shields.io/badge/Version-2.5.0-informational">
   <img alt="License" src="https://img.shields.io/badge/License-MIT-brightgreen">
 </p>
 
@@ -49,8 +49,8 @@ E33Chat is a chat-enhancement mod that rebuilds the vanilla chat HUD in a chat-a
 
 | Dependency | Type | Notes |
 |---|---|---|
-| Minecraft | Required | 1.20.1 ~ 26.3 (17 Fabric + 5 NeoForge targets; download the JAR matching your version and loader) |
-| Java | Required | 17+ (1.20.1) / 21+ (1.21.x) / 25 (26.x) |
+| Minecraft | Required | 1.20.1 ~ 26.4 (18 Fabric + 6 NeoForge targets; download the JAR matching your version and loader) |
+| Java | Required | 17+ (1.20.1/1.20.4) / 21+ (1.20.6~1.21.11) / 25 (26.x) |
 | Fabric Loader | Fabric required | 0.16.0+ (0.19.0+ for 26.x) |
 | Fabric API | Fabric required | Any compatible version |
 | NeoForge | NeoForge required | A NeoForge build matching your Minecraft version |
@@ -260,7 +260,7 @@ An empty template list disables templates and falls back to the guards — every
 
 ## Known limitations
 
-1. Supports Fabric and NeoForge, covering 1.20.1 ~ 26.3 as 22 targets (17 Fabric + 5 NeoForge); each JAR matches one Minecraft version and loader
+1. Supports Fabric and NeoForge, covering 1.20.1 ~ 26.4 as 24 targets (18 Fabric + 6 NeoForge); each JAR matches one Minecraft version and loader
 2. When a nickname shares nothing with the real name and the plugin attaches neither a "click to whisper" event nor a tab-list rename, the message shows as a grey system line (templates cannot help either — the name gate shares the same resolution source as the guards)
 3. When the server rewrites player messages into a broadcast format isomorphic to chat (e.g. `Server>>Steve: xxx`), the client cannot reliably detect it
 4. Chat formats with only whitespace (no separator) between name and content cannot be parsed
@@ -362,19 +362,19 @@ Yes, no extra permission needed.
 
 ## Building from source
 
-This repo uses Stonecutter + Architectury to share one source tree across 22 targets (17 Fabric + 5 NeoForge, 1.20.1 ~ 26.3): `common/` and `platforms/` hold the shared code, and `versions/<version>-<loader>` holds one subproject per node (26.x uses Mojang's official unobfuscated mappings).
+This repo uses Stonecutter + Architectury to share one source tree across 24 targets (18 Fabric + 6 NeoForge, 1.20.1 ~ 26.4): `common/` and `platforms/` hold the shared code, and `versions/<version>-<loader>` holds one subproject per node (26.x uses Mojang's official unobfuscated mappings).
 
 ```bash
-# Build all 22 nodes
+# Build all 24 nodes
 ./gradlew build
 
 # Build a single node (jars land in that node's build/libs/)
 ./gradlew :1.20.1-fabric:build
 ./gradlew :26.1-fabric:build
-./gradlew :26.3-neoforge:build
+./gradlew :26.4-neoforge:build
 ```
 
-- Java: run Gradle on JDK 25 (older targets produce their own bytecode via `options.release`)
+- Java: Gradle runs on JDK 25; each node declares its own toolchain (17 for 1.20.1/1.20.4, 21 for 1.20.6 ~ 1.21.11, 25 for 26.x)
 - Client debugging: `./gradlew :26.1-fabric:runClient` / `./gradlew :26.1-neoforge:runClient`
 
 ---

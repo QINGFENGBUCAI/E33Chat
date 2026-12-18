@@ -1,7 +1,6 @@
 package com.niuqu.chatbubble.compat;
 
 import java.io.File;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 
@@ -41,26 +40,12 @@ public final class GamePaths {
 
     // 反射读取字段
     private static Object readField(Object target, String name) {
-        Class<?> cur = target.getClass();
-        while (cur != null) {
-            try {
-                Field f = cur.getDeclaredField(name);
-                f.setAccessible(true);
-                return f.get(target);
-            } catch (Throwable ignored) {
-                cur = cur.getSuperclass();
-            }
-        }
-        return null;
+        return Reflect.readField(target, name);
     }
 
     // 反射查找静态方法
     private static Method findMethod(String className, String name) {
-        try {
-            return Class.forName(className).getMethod(name);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return Reflect.publicMethod(Reflect.classOrNull(className), name);
     }
 
     // 反射调用

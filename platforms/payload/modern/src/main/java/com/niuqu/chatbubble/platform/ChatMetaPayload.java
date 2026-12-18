@@ -1,22 +1,22 @@
 package com.niuqu.chatbubble.platform;
 
 import com.niuqu.chatbubble.service.ChatClientHandlers;
+import com.niuqu.chatbubble.compat.PayloadId;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-// 聊天元数据包（1.20.6 - 1.21.10 自定义负载）
+// 聊天元数据包（1.20.6 - 26.4 自定义负载）
 public record ChatMetaPayload(UUID senderUUID, String senderName, String messageHash,
                               String quoteSender, String quoteContent, List<String> mentionTargets)
     implements CustomPacketPayload {
     // 负载标识
     public static final CustomPacketPayload.Type<ChatMetaPayload> TYPE =
-        new CustomPacketPayload.Type<>(ResourceLocation.tryBuild("e33chat", "chat_meta"));
+        PayloadId.of("chat_meta");
 
     // 负载编解码器
     public static final StreamCodec<FriendlyByteBuf, ChatMetaPayload> CODEC =

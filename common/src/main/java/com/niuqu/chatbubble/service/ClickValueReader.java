@@ -7,11 +7,13 @@ public interface ClickValueReader {
     // 反射兜底实现：依次尝试新旧访问器
     ClickValueReader REFLECTIVE = click -> {
         if (click == null) return null;
-        for (String name : new String[]{"getValue", "command", "value", "uri"}) {
+        for (String name : new String[]{"getValue", "command", "value", "uri", "path", "file"}) {
             try {
                 Method m = click.getClass().getMethod(name);
                 Object value = m.invoke(click);
-                return value != null ? value.toString() : null;
+                if (value == null) continue;
+                if (value instanceof java.io.File file) return file.getPath();
+                return value.toString();
             } catch (ReflectiveOperationException ignored) {
             }
         }

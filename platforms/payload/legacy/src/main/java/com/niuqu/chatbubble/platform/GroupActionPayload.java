@@ -12,6 +12,7 @@ public record GroupActionPayload(int action, String groupName) {
     public static final int JOIN = 1;
     public static final int LEAVE = 2;
     public static final int DELETE = 3;
+    public static final int MEMBERS = 5;
 
     private static final int MAX_NAME = 64;
 

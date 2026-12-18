@@ -31,5 +31,8 @@ public final class E33ChatNeoForge {
             NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Post e) ->
                 ClientHudHooks.renderScreenBanner(e.getGuiGraphics()));
         }
+        // C 层行为测试驱动
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartedEvent e) ->
+            com.niuqu.chatbubble.service.DevTestBridge.onServerStarted(e.getServer()));
     }
 }

@@ -3,6 +3,7 @@ import com.niuqu.chatbubble.service.Services;
 import com.niuqu.chatbubble.E33Log;
 import com.niuqu.chatbubble.chat.HistoryEntryView;
 import com.niuqu.chatbubble.chat.MessagePresentation;
+import com.niuqu.chatbubble.compat.StyleCompat;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -57,38 +58,19 @@ public class ChatMessageStore {
 
     private static String currentWorldKey;
 
-    public record SeenPlayer(UUID uuid, String profileName, String displayName) {}
-
-    private static final int SEEN_PLAYERS_CAP = 512;
-    private static final Map<UUID, SeenPlayer> seenPlayers = new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<UUID, SeenPlayer> eldest) {
-            return size() > SEEN_PLAYERS_CAP;
-        }
-    };
-
-    private static final Map<String, Component> decoratedNames = new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Component> eldest) {
-            return size() > SEEN_PLAYERS_CAP;
-        }
-    };
-
     // 记录玩家装饰名
     public static void rememberDecoratedName(String rawName, Component decorated) {
-        if (rawName == null || rawName.isEmpty() || decorated == null) return;
-        decoratedNames.put(rawName.toLowerCase(Locale.ROOT), decorated);
+        PlayerRegistry.rememberDecoratedName(rawName, decorated);
     }
 
     // 获取玩家装饰名
     public static Component decoratedNameFor(String rawName) {
-        if (rawName == null || rawName.isEmpty()) return null;
-        return decoratedNames.get(rawName.toLowerCase(Locale.ROOT));
+        return PlayerRegistry.decoratedNameFor(rawName);
     }
 
     // 清空玩家装饰名
     public static void clearDecoratedNames() {
-        decoratedNames.clear();
+        PlayerRegistry.clearDecoratedNames();
     }
 
     private static volatile boolean serverUseTpa = false;
@@ -151,70 +133,22 @@ public class ChatMessageStore {
 
     // 记录玩家名称
     public static void rememberPlayer(UUID uuid, String profileName, String displayName) {
-        if (uuid == null || uuid.equals(new UUID(0, 0)) || profileName == null || profileName.isEmpty()) return;
-        SeenPlayer existing = seenPlayers.get(uuid);
-        String newDisplay = (displayName != null && !displayName.isEmpty()) ? displayName
-            : (existing != null ? existing.displayName() : null);
-        seenPlayers.put(uuid, new SeenPlayer(uuid, profileName, newDisplay));
+        PlayerRegistry.rememberPlayer(uuid, profileName, displayName);
     }
 
     // 获取已知名称变体
     public static List<String> knownNameVariants() {
-        Set<String> out = new LinkedHashSet<>();
-        for (SeenPlayer sp : seenPlayers.values()) {
-            if (sp.profileName() != null && !sp.profileName().isEmpty()) {
-                out.add(sp.profileName());
-                String stripped = sp.profileName().replaceAll("§.", "");
-                if (!stripped.isEmpty()) out.add(stripped);
-            }
-            if (sp.displayName() != null && !sp.displayName().isEmpty()) {
-                out.add(sp.displayName());
-                String stripped = sp.displayName().replaceAll("§.", "");
-                if (!stripped.isEmpty()) out.add(stripped);
-            }
-        }
-        return new ArrayList<>(out);
+        return PlayerRegistry.knownNameVariants();
     }
 
     // 按名称查找UUID
     public static UUID findSeenUuid(String name) {
-        if (name == null || name.isEmpty()) return null;
-        String stripped = name.replaceAll("§.", "");
-        for (SeenPlayer sp : seenPlayers.values()) {
-            if (matchesSeenName(name, stripped, sp.profileName())) return sp.uuid();
-            if (matchesSeenName(name, stripped, sp.displayName())) return sp.uuid();
-        }
-        return null;
-    }
-
-    // 匹配已记录名称
-    private static boolean matchesSeenName(String raw, String stripped, String stored) {
-        if (stored == null || stored.isEmpty()) return false;
-        if (raw.equals(stored)) return true;
-        if (!stripped.isEmpty() && stripped.equals(stored)) return true;
-        String storedStripped = stored.replaceAll("§.", "");
-        return raw.equals(storedStripped) || (!stripped.isEmpty() && stripped.equals(storedStripped));
+        return PlayerRegistry.findSeenUuid(name);
     }
 
     // 判断是否为已知玩家
     public static boolean isKnownPlayerName(String name) {
-        if (name == null || name.isEmpty()) return false;
-        var player = net.minecraft.client.Minecraft.getInstance().player;
-        if (player == null) return false;
-        String myName = player.getName().getString();
-        if (!myName.isEmpty() && (name.equals(myName) || name.contains(myName))) return true;
-        if (player.connection != null) {
-            for (var info : player.connection.getOnlinePlayers()) {
-                String profile = Services.profileName(info.getProfile());
-                if (!profile.isEmpty() && (name.equals(profile) || name.contains(profile))) return true;
-                var tab = info.getTabListDisplayName();
-                if (tab != null) {
-                    String ts = tab.getString();
-                    if (!ts.isEmpty() && (name.equals(ts) || name.contains(ts))) return true;
-                }
-            }
-        }
-        return findSeenUuid(name) != null;
+        return PlayerRegistry.isKnownPlayerName(name);
     }
 
     public record SenderMeta(UUID senderUUID, Component senderName,
@@ -541,14 +475,13 @@ public class ChatMessageStore {
     public static Component sliceStyled(Component src, int start, int end) {
         MutableComponent out = Component.empty();
         int[] pos = {0};
-        src.visit((style, text) -> {
+        StyleCompat.visit(src, Style.EMPTY, (style, text) -> {
             int s = pos[0], e = s + text.length();
             pos[0] = e;
             int from = Math.max(start, s), to = Math.min(end, e);
             if (from < to)
                 out.append(Component.literal(text.substring(from - s, to - s)).withStyle(style));
-            return Optional.<Object>empty();
-        }, Style.EMPTY);
+        });
         return out;
     }
 
@@ -620,6 +553,7 @@ public class ChatMessageStore {
 
     private static int latestCacheVersion = -1;
     private static final Map<String, ChatMessage> latestWhisperCache = new HashMap<>();
+    private static final Map<String, ChatMessage> latestGroupCache = new HashMap<>();
     private static ChatMessage latestPublicCache;
 
     // 获取最近私聊
@@ -627,6 +561,13 @@ public class ChatMessageStore {
         if (partnerName == null) return null;
         rebuildLatestCache();
         return latestWhisperCache.get(partnerName);
+    }
+
+    // 获取最近群组消息
+    public static ChatMessage getLatestGroupMessage(String group) {
+        if (group == null) return null;
+        rebuildLatestCache();
+        return latestGroupCache.get(group);
     }
 
     // 获取最近公开消息
@@ -639,10 +580,13 @@ public class ChatMessageStore {
     private static void rebuildLatestCache() {
         if (latestCacheVersion == listVersion) return;
         latestWhisperCache.clear();
+        latestGroupCache.clear();
         latestPublicCache = null;
         for (ChatMessage msg : messages) {
             if (msg.whisper()) {
                 if (msg.whisperPartner() != null) latestWhisperCache.put(msg.whisperPartner(), msg);
+            } else if (msg.group() != null && !msg.group().isEmpty()) {
+                latestGroupCache.put(msg.group(), msg);
             } else {
                 latestPublicCache = msg;
             }
@@ -804,10 +748,9 @@ public class ChatMessageStore {
     // 移除斜体样式
     private static Component stripItalic(Component src) {
         MutableComponent out = Component.empty();
-        src.visit((style, text) -> {
+        StyleCompat.visit(src, net.minecraft.network.chat.Style.EMPTY, (style, text) -> {
             out.append(Component.literal(text).withStyle(style.withItalic(false)));
-            return java.util.Optional.<Object>empty();
-        }, net.minecraft.network.chat.Style.EMPTY);
+        });
         return out;
     }
 
@@ -839,6 +782,22 @@ public class ChatMessageStore {
         } catch (ReflectiveOperationException ignored) {
         }
         return null;
+    }
+
+    // 按玩家名取队伍颜色（无队伍或取不到返回 0）
+    public static int teamArgb(String playerName) {
+        if (playerName == null || playerName.isEmpty()) return 0;
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        if (level == null) return 0;
+        for (var p : level.players()) {
+            if (!p.getName().getString().equals(playerName)) continue;
+            var team = p.getTeam();
+            ChatFormatting cf = team == null ? null : teamColor(team);
+            if (cf == null) return 0;
+            var tc = net.minecraft.network.chat.TextColor.fromLegacyFormat(cf);
+            return tc == null ? 0 : 0xFF000000 | (tc.getValue() & 0xFFFFFF);
+        }
+        return 0;
     }
 
     // 获取己方显示名
@@ -1194,8 +1153,6 @@ public class ChatMessageStore {
         bumpListVersion();
     }
 
-    private static final long SESSION_START_MS = System.currentTimeMillis();
-
     private static final java.util.regex.Pattern MERGE_NAME_COLOR =
         java.util.regex.Pattern.compile("§.");
 
@@ -1262,12 +1219,15 @@ public class ChatMessageStore {
             String key = mergeKey(sender, content, e.group());
             if (!takeFresh(seen, key)) continue;
             backlogKeys.merge(key, 1, Integer::sum);
+            UUID uuid = e.senderUUID() != null ? e.senderUUID() : new UUID(0, 0);
+            var localPlayer = Minecraft.getInstance().player;
+            boolean own = !e.isSystem() && localPlayer != null && uuid.equals(localPlayer.getUUID());
             fresh.add(new ChatMessage(
-                e.senderUUID() != null ? e.senderUUID() : new UUID(0, 0),
+                uuid,
                 Component.literal(sender),
                 Component.literal(content),
                 e.time(),
-                false,
+                own,
                 e.isSystem(),
                 e.replyContent(),
                 e.replySender(),
@@ -1278,13 +1238,15 @@ public class ChatMessageStore {
                 null,
                 e.group()
             ));
-            if (!e.isSystem() && e.senderUUID() != null && !e.senderUUID().equals(new UUID(0, 0)))
-                rememberPlayer(e.senderUUID(), sender, sender);
+            if (!e.isSystem() && !uuid.equals(new UUID(0, 0)))
+                rememberPlayer(uuid, sender, sender);
         }
         if (fresh.isEmpty()) return;
-        int at = 0;
-        while (at < messages.size() && messages.get(at).time() < SESSION_START_MS) at++;
-        messages.addAll(at, fresh);
+        for (ChatMessage m : fresh) {
+            int at = messages.size();
+            while (at > 0 && messages.get(at - 1).time() > m.time()) at--;
+            messages.add(at, m);
+        }
         while (messages.size() > MAX) messages.remove(0);
         bumpListVersion();
     }

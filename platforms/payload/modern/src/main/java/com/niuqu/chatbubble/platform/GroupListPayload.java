@@ -1,15 +1,15 @@
 package com.niuqu.chatbubble.platform;
 
 import com.niuqu.chatbubble.service.ChatClientHandlers;
+import com.niuqu.chatbubble.compat.PayloadId;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
 import java.util.List;
 
-// 群组列表同步包（1.20.6 - 1.21.10 自定义负载）
+// 群组列表同步包（1.20.6 - 26.4 自定义负载）
 public record GroupListPayload(boolean enabled, List<String> names,
                                List<Integer> memberCounts, List<String> myGroups)
     implements CustomPacketPayload {
@@ -17,7 +17,7 @@ public record GroupListPayload(boolean enabled, List<String> names,
 
     // 负载标识
     public static final CustomPacketPayload.Type<GroupListPayload> TYPE =
-        new CustomPacketPayload.Type<>(ResourceLocation.tryBuild("e33chat", "group_list"));
+        PayloadId.of("group_list");
 
     // 负载编解码器
     public static final StreamCodec<FriendlyByteBuf, GroupListPayload> CODEC =

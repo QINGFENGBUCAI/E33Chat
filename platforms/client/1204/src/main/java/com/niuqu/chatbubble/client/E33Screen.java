@@ -9,7 +9,7 @@ import net.minecraft.network.chat.Component;
 import java.nio.file.Path;
 import java.util.List;
 
-// 界面壳基类（1.20.2–1.20.6）
+// 界面壳基类（1.20.2–1.21.8）
 public abstract class E33Screen extends Screen {
     protected E33Screen(Component title) {
         super(title);

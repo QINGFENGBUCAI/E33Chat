@@ -1,6 +1,7 @@
 package com.niuqu.chatbubble.mixin;
 
 import com.niuqu.chatbubble.ChatBubbleScreen;
+import com.niuqu.chatbubble.compat.Reflect;
 import com.niuqu.chatbubble.compat.ScreenCompat;
 import com.niuqu.chatbubble.service.Services;
 import com.niuqu.chatbubble.ui.BedScreen;
@@ -12,8 +13,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-
-import java.lang.reflect.Field;
 
 // 屏幕切换接管
 @Mixin(Gui.class)
@@ -36,21 +35,7 @@ public class MinecraftClientMixin {
 
     // 读取聊天初始文本
     private static String getChatInitialText(ChatScreen chatScreen) {
-        try {
-            Field f = ChatScreen.class.getDeclaredField("initial");
-            f.setAccessible(true);
-            String val = (String) f.get(chatScreen);
-            return val != null ? val : "";
-        } catch (Exception ignored) {}
-        for (Field f : ChatScreen.class.getDeclaredFields()) {
-            if (f.getType() == String.class) {
-                f.setAccessible(true);
-                try {
-                    String val = (String) f.get(chatScreen);
-                    if (val != null && !val.isEmpty()) return val;
-                } catch (Exception ignored) {}
-            }
-        }
-        return "";
+        String text = Reflect.stringField(chatScreen, "initial");
+        return text != null ? text : "";
     }
 }

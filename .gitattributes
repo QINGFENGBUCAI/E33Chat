@@ -1,0 +1,11 @@
+# 统一换行符，避免 Windows 与 Linux 协作时 LF/CRLF 抖动
+* text=auto eol=lf
+
+# Windows 脚本保持 CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 二进制资源不做换行转换
+*.png binary
+*.jar binary
+*.zip binary

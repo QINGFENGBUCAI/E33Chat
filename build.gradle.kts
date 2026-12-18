@@ -1,6 +1,7 @@
 import java.util.Properties
 import net.fabricmc.loom.api.LoomGradleExtensionAPI
 import org.gradle.api.tasks.JavaExec
+import org.gradle.api.tasks.bundling.AbstractArchiveTask
 
 plugins {
     id("dev.architectury.loom") apply false
@@ -26,21 +27,11 @@ val mcVersion = dep("minecraft_version") ?: nodeVersion
 val is26 = nodeVersion.startsWith("26.")
 val isFabric = loader == "fabric"
 val isNeoForge = loader == "neoforge"
-val modmenuVersion: String? = when (nodeVersion) {
-    "1.20.1" -> "7.2.2"
-    "1.20.4" -> "9.2.0"
-    "1.20.6" -> "10.0.0"
-    "1.21.1" -> "11.0.4"
-    "1.21.2", "1.21.3" -> "12.0.1"
-    "1.21.4" -> "13.0.4"
-    "1.21.5" -> "14.0.2"
-    "1.21.6", "1.21.7", "1.21.8" -> "15.0.2"
-    "1.21.9", "1.21.10" -> "16.0.1"
-    "1.21.11" -> "17.0.0"
-    "26.1" -> "18.0.0"
-    "26.2", "26.3" -> "20.0.1"
-    else -> null
+val modmenuTable = Properties().apply {
+    val table = rootProject.file("versions/dependencies/modmenu.properties")
+    if (table.exists()) table.inputStream().use { load(it) }
 }
+val modmenuVersion: String? = if (isFabric) modmenuTable.getProperty(nodeVersion)?.trim()?.takeIf { it.isNotEmpty() } else null
 val javaVersion = when {
     is26 -> 25
     dep("java_version") == "17" -> 17
@@ -87,52 +78,46 @@ fun atLeast(version: String, baseline: String): Boolean = mcOrdinal(version) >= 
 
 // 按加载器与版本段选择平台实现目录
 val platformSourceDirs = buildList {
+    // 负载类：1.20.6 起统一使用自定义负载，标识类型由公共 PayloadId 适配
+    add(if (atLeast(nodeVersion, "1.20.5")) "platforms/payload/modern" else "platforms/payload/legacy")
     if (isFabric) {
         add(
             when {
-                !atLeast(nodeVersion, "1.20.5") -> "platforms/payload/legacy"
-                !atLeast(nodeVersion, "1.21.11") -> "platforms/payload/modern"
-                else -> "platforms/payload/identifier"
-            }
-        )
-        add(
-            when {
                 !atLeast(nodeVersion, "1.20.5") -> "platforms/fabric/legacy"
-                !atLeast(nodeVersion, "1.21.11") -> "platforms/fabric/modern"
-                !atLeast(nodeVersion, "26.0") -> "platforms/fabric/identifier"
+                !atLeast(nodeVersion, "26.0") -> "platforms/fabric/modern"
                 else -> "platforms/fabric/26"
             }
         )
+        add("platforms/fabric/common")
     }
     if (isNeoForge) {
         add(
             when {
-                !atLeast(nodeVersion, "1.21.11") -> "platforms/payload/modern"
-                else -> "platforms/payload/identifier"
-            }
-        )
-        add(
-            when {
                 !atLeast(nodeVersion, "1.21.11") -> "platforms/neoforge/legacy"
                 !atLeast(nodeVersion, "26.0") -> "platforms/neoforge/modern"
-                else -> "platforms/neoforge/26"
+                !atLeast(nodeVersion, "26.4") -> "platforms/neoforge/26"
+                else -> "platforms/neoforge/264"
             }
         )
+        // 26.x NeoForge 网络层各版本共用
+        if (atLeast(nodeVersion, "26.0")) add("platforms/neoforge/26shared")
     }
+    add("platforms/client/shared")
     add("platforms/mixins/client/common")
     add(
         "platforms/mixins/server/" + when {
             !atLeast(nodeVersion, "1.20.2") -> "1201"
-            else -> "modern"
+            !atLeast(nodeVersion, "26.4") -> "modern"
+            else -> "264"
         }
     )
     add(
         "platforms/client/" + when {
             !atLeast(nodeVersion, "1.20.2") -> "1201"
-            !atLeast(nodeVersion, "1.21.0") -> "1204"
-            !atLeast(nodeVersion, "1.21.9") -> "1210"
+            !atLeast(nodeVersion, "1.21.9") -> "1204"
             !atLeast(nodeVersion, "26.0") -> "1219"
-            else -> "26"
+            !atLeast(nodeVersion, "26.4") -> "26"
+            else -> "264"
         }
     )
     add(
@@ -144,9 +129,15 @@ val platformSourceDirs = buildList {
             !atLeast(nodeVersion, "1.21.11") -> "1219"
             !atLeast(nodeVersion, "26.0") -> "12111"
             !atLeast(nodeVersion, "26.2") -> "26"
-            else -> "262"
+            !atLeast(nodeVersion, "26.4") -> "262"
+            else -> "264"
         }
     )
+    // 消息捕获公共段：ChatInputSuggestor 与空可选配置 <26 共用，皮肤钩子 26.x 共用
+    add(if (atLeast(nodeVersion, "26.0")) "platforms/mixins/client/26shared" else "platforms/mixins/client/pre26")
+    // 跨版本完全一致的注入实现下沉到共享段
+    if (!atLeast(nodeVersion, "1.21.9")) add("platforms/mixins/client/120shared")
+    if (atLeast(nodeVersion, "1.21.0") && !atLeast(nodeVersion, "26.0")) add("platforms/mixins/client/1210shared")
 }
 
 sourceSets {
@@ -159,6 +150,33 @@ sourceSets {
             java.srcDir(rootProject.file(it))
             resources.srcDir(rootProject.file("$it/src/main/resources"))
         }
+        // 行为测试（B/C 层）：仅 -Pe33devtest 时并入主源集，常规构建与产物绝不包含
+        if (rootProject.hasProperty("e33devtest")) {
+            java.srcDir(rootProject.file("common/src/devtest/java"))
+        }
+    }
+    // 纯逻辑单元测试：所有节点共享 common/src/test，不依赖 Minecraft 运行时
+    named("test") {
+        java.srcDir(rootProject.file("common/src/test/java"))
+        resources.srcDir(rootProject.file("common/src/test/resources"))
+    }
+}
+
+// 转发行为测试开关到运行 JVM
+fun runTestProps(): Array<Pair<String, String>> = arrayOf(
+    "e33.runTests" to (System.getProperty("e33.runTests") ?: "false"),
+    "e33.testResult" to (System.getProperty("e33.testResult") ?: ""),
+    // 版本号由构建期注入，避免各版本 SharedConstants API 差异
+    "e33.mcVersion" to mcVersion
+)
+loomExt.runs {
+    named("client") {
+        val sp = getSystemProperties()
+        runTestProps().forEach { (k, v) -> sp.put(k, v) }
+    }
+    named("server") {
+        val sp = getSystemProperties()
+        runTestProps().forEach { (k, v) -> sp.put(k, v) }
     }
 }
 
@@ -214,8 +232,39 @@ dependencies {
     )
     add("implementation", webp)
     webpLibs.forEach { add("include", it) }
+
+    // 纯逻辑单元测试（JUnit 5），仅在 test 源集可用
+    add("testImplementation", "org.junit.jupiter:junit-jupiter:5.10.2")
+    add("testRuntimeOnly", "org.junit.platform:junit-platform-launcher:1.10.2")
 }
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
+}
+
+// 归档产物可复现：固定时间戳与文件顺序
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
+// 打包完成后将产物统一收集到根目录 dist/（已在 .gitignore 中忽略）
+val collectJar = tasks.register<Copy>("collectJar") {
+    from(layout.buildDirectory.dir("libs")) {
+        include("${base.archivesName.get()}-${project.version}.jar")
+    }
+    into(rootProject.layout.projectDirectory.dir("dist"))
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+}
+tasks.matching { it.name == "build" }.configureEach {
+    finalizedBy(collectJar)
+}
+
+// 单元测试使用 JUnit 5 平台，输出失败详情
+tasks.test {
+    useJUnitPlatform()
+    testLogging {
+        events("passed", "skipped", "failed")
+        setExceptionFormat("full")
+    }
 }

@@ -45,6 +45,8 @@ public final class FabricChatNetwork implements ChatNetwork {
         PayloadTypeRegistry.playS2C().register(EasyBotConfigPayload.TYPE, EasyBotConfigPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(GroupChatPayload.TYPE, GroupChatPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(GroupListPayload.TYPE, GroupListPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(GroupStatePayload.TYPE, GroupStatePayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(GroupMembersPayload.TYPE, GroupMembersPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(ServerConfigScreenPayload.TYPE, ServerConfigScreenPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(ClientHelloPayload.TYPE, (payload, context) ->
             context.server().execute(() -> ClientHelloPayload.handleServer(context.player())));
@@ -90,6 +92,10 @@ public final class FabricChatNetwork implements ChatNetwork {
             context.client().execute(() -> GroupChatPayload.handleClient(payload)));
         ClientPlayNetworking.registerGlobalReceiver(GroupListPayload.TYPE, (payload, context) ->
             context.client().execute(() -> GroupListPayload.handleClient(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(GroupStatePayload.TYPE, (payload, context) ->
+            context.client().execute(() -> GroupStatePayload.handleClient(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(GroupMembersPayload.TYPE, (payload, context) ->
+            context.client().execute(() -> GroupMembersPayload.handleClient(payload)));
         ClientPlayNetworking.registerGlobalReceiver(ServerConfigScreenPayload.TYPE, (payload, context) ->
             context.client().execute(() -> ServerConfigScreenPayload.handleClient(payload)));
     }
@@ -138,6 +144,18 @@ public final class FabricChatNetwork implements ChatNetwork {
     public void sendGroupList(ServerPlayer player, boolean enabled, List<String> names,
                               List<Integer> counts, List<String> myGroups) {
         ServerPlayNetworking.send(player, new GroupListPayload(enabled, names, counts, myGroups));
+    }
+
+    @Override
+    public void sendGroupState(ServerPlayer player, List<String> groups, List<Boolean> inviteOnly,
+                               List<Boolean> invited, List<String> roles) {
+        ServerPlayNetworking.send(player, new GroupStatePayload(groups, inviteOnly, invited, roles));
+    }
+
+    @Override
+    public void sendGroupMembers(ServerPlayer player, String group, int total,
+                                 List<String> names, List<String> roles) {
+        ServerPlayNetworking.send(player, new GroupMembersPayload(group, total, names, roles));
     }
 
     @Override

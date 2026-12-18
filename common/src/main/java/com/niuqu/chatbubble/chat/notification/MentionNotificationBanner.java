@@ -356,8 +356,8 @@ public class MentionNotificationBanner {
         int budget = maxWidth - font.width(suffix);
         MutableComponent out = Component.empty();
         int[] used = {0};
-        src.visit((style, text) -> {
-            if (used[0] >= budget) return java.util.Optional.<Object>empty();
+        com.niuqu.chatbubble.compat.StyleCompat.visit(src, Style.EMPTY, (style, text) -> {
+            if (used[0] >= budget) return;
             int w = font.width(text);
             if (used[0] + w <= budget) {
                 out.append(Component.literal(text).withStyle(style));
@@ -367,8 +367,7 @@ public class MentionNotificationBanner {
                 out.append(Component.literal(sub).withStyle(style));
                 used[0] = budget;
             }
-            return java.util.Optional.<Object>empty();
-        }, Style.EMPTY);
+        });
         return out.append(Component.literal(suffix));
     }
 

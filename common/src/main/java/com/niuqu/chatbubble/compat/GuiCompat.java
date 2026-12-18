@@ -16,6 +16,10 @@ import java.util.UUID;
 
 // 界面接口版本适配
 public final class GuiCompat {
+    private static final Method WIDGET_SET_VISIBLE = findMethod(AbstractWidget.class, "setVisible", boolean.class);
+    private static final Field WIDGET_VISIBLE_FIELD =
+        WIDGET_SET_VISIBLE == null ? findField(AbstractWidget.class, "visible") : null;
+
     // 禁止外部实例化
     private GuiCompat() {}
 
@@ -46,6 +50,19 @@ public final class GuiCompat {
         clearListField(screen, "children");
         clearListField(screen, "renderables");
         clearListField(screen, "narratables");
+    }
+
+    // 设置控件可见性（26.4 起 visible 字段受保护，改走 setVisible）
+    public static void setVisible(AbstractWidget widget, boolean visible) {
+        if (widget == null) return;
+        try {
+            if (WIDGET_SET_VISIBLE != null) {
+                WIDGET_SET_VISIBLE.invoke(widget, visible);
+            } else if (WIDGET_VISIBLE_FIELD != null) {
+                WIDGET_VISIBLE_FIELD.setBoolean(widget, visible);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     // 切换当前屏幕
@@ -117,16 +134,13 @@ public final class GuiCompat {
         }
     }
 
+    // 查找方法
+    private static Method findMethod(Class<?> type, String name, Class<?>... params) {
+        return Reflect.publicMethod(type, name, params);
+    }
+
     // 查找字段
     private static Field findField(Class<?> type, String name) {
-        Class<?> cur = type;
-        while (cur != null) {
-            try {
-                return cur.getDeclaredField(name);
-            } catch (NoSuchFieldException ignored) {
-                cur = cur.getSuperclass();
-            }
-        }
-        return null;
+        return Reflect.field(type, name);
     }
 }

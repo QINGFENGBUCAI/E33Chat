@@ -1,15 +1,14 @@
 package com.niuqu.chatbubble.ui;
 
+import com.niuqu.chatbubble.render.Animation;
 import com.niuqu.chatbubble.render.ChatBubbleTheme;
 import com.niuqu.chatbubble.render.GuiApi;
 import com.niuqu.chatbubble.render.GuiTextApi;
 import com.niuqu.chatbubble.texture.ColoredTextureRenderer;
 import com.niuqu.chatbubble.texture.UiElement;
 import com.niuqu.chatbubble.texture.UiTextureManager;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 
 // 表情面板
 public class ChatEmojiPanel {
@@ -45,13 +44,6 @@ public class ChatEmojiPanel {
     // 计算网格列数
     private static int gridCols(int pw) {
         return Math.max(1, (pw - 8) / SLOT);
-    }
-
-    // 限制面板横坐标
-    private static int clampX(int px, int pw, int panelX, int panelW) {
-        int screenW = Minecraft.getInstance().getWindow().getGuiScaledWidth();
-        int max = Math.min(panelX + panelW - pw - 2, screenW - pw - 2);
-        return Mth.clamp(px, Math.min(panelX + 2, max), max);
     }
 
     private static final String[] EMOTES = {
@@ -106,7 +98,7 @@ public class ChatEmojiPanel {
         int natural = isKaomoji ? KAO_COLS * KAO_COL_W + 8
             : isCustom ? EMOTE_COLS * EMOTE_SLOT + 8 : COLS * SLOT + 8;
         int pw = fitWidth(natural, panelW);
-        int px = clampX(sendX + iconS / 2 - pw / 2, pw, panelX, panelW);
+        int px = ChatUiShared.clampPanelX(sendX + iconS / 2 - pw / 2, pw, panelX, panelW);
         int py = Math.max(2, barTop - PANEL_H - 4);
         String[] tabLabels = {
             Component.translatable("e33chat.emoji.tab_emoji").getString(),
@@ -151,7 +143,7 @@ public class ChatEmojiPanel {
         int rows = (n + cols - 1) / cols;
         int totalH = rows * EMOTE_SLOT + 4;
         int maxScroll = Math.max(0, totalH - ch + 4);
-        scroll = Mth.clamp(scroll, 0, maxScroll);
+        scroll = Animation.clamp(scroll, 0, maxScroll);
         GuiTextApi.scissorOn(g, px + 1, cy + 1, px + pw - 1, cy + ch - 1);
         int sy = cy + 2 - scroll;
         for (int i = 0; i < n; i++) {
@@ -205,7 +197,7 @@ public class ChatEmojiPanel {
         int rows = (EMOTES.length + cols - 1) / cols;
         int totalH = rows * SLOT + 4;
         int maxScroll = Math.max(0, totalH - ch + 4);
-        scroll = Mth.clamp(scroll, 0, maxScroll);
+        scroll = Animation.clamp(scroll, 0, maxScroll);
         GuiTextApi.scissorOn(g, px + 1, cy + 1, px + pw - 1, cy + ch - 1);
         int sy = cy + 2 - scroll;
         for (int i = 0; i < EMOTES.length; i++) {
@@ -233,7 +225,7 @@ public class ChatEmojiPanel {
         int kColW = (pw - 8) / kCols;
         int totalH = ((KAO.length + kCols - 1) / kCols) * KAO_ITEM_H + 4;
         int maxScroll = Math.max(0, totalH - ch + 4);
-        scroll = Mth.clamp(scroll, 0, maxScroll);
+        scroll = Animation.clamp(scroll, 0, maxScroll);
         GuiTextApi.scissorOn(g, px + 1, cy + 1, px + pw - 1, cy + ch - 1);
         int sy = cy + 2 - scroll;
         for (int i = 0; i < KAO.length; i++) {
@@ -267,7 +259,7 @@ public class ChatEmojiPanel {
         int natural = isKaomoji ? KAO_COLS * KAO_COL_W + 8
             : isCustom ? EMOTE_COLS * EMOTE_SLOT + 8 : COLS * SLOT + 8;
         int pw = fitWidth(natural, panelW);
-        int px = clampX(sendX + iconS / 2 - pw / 2, pw, panelX, panelW);
+        int px = ChatUiShared.clampPanelX(sendX + iconS / 2 - pw / 2, pw, panelX, panelW);
         int py = Math.max(2, barTop - PANEL_H - 4);
         if (mx < px || mx > px + pw || my < py || my > py + PANEL_H) {
             requestClose();
@@ -330,6 +322,6 @@ public class ChatEmojiPanel {
         }
         int ch = PANEL_H - TAB_H - 1;
         int maxScroll = Math.max(0, totalH - ch + 4);
-        scroll = Mth.clamp(scroll - (int) scrollY * 20, 0, maxScroll);
+        scroll = Animation.clamp(scroll - (int) scrollY * 20, 0, maxScroll);
     }
 }

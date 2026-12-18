@@ -32,11 +32,7 @@ public final class TextCodecImpl implements TextCodec {
     }
 
     private static Method findMethod(String owner, String name, Class<?>... params) {
-        try {
-            return Class.forName(owner).getMethod(name, params);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return Reflect.publicMethod(Reflect.classOrNull(owner), name, params);
     }
 
     @Override

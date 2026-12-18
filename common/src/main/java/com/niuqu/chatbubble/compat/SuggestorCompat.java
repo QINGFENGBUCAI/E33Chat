@@ -11,6 +11,7 @@ import java.lang.reflect.Method;
 // 命令补全门面
 public final class SuggestorCompat {
     private static final String[] TYPES = {
+        "net.minecraft.client.gui.components.CommandSuggestions",
         "net.minecraft.client.gui.components.CommandSuggestor",
         "net.minecraft.client.gui.components.ChatInputSuggestor",
         "net.minecraft.client.gui.screen.ChatInputSuggestor",
@@ -37,7 +38,7 @@ public final class SuggestorCompat {
 
     // 设置可否离开
     public static void setCanLeave(Object suggestor, boolean value) {
-        invoke(suggestor, new String[]{"setCanLeave", "setCanLeave"}, value);
+        invoke(suggestor, new String[]{"setCanLeave", "setAllowHiding"}, value);
     }
 
     // 设置窗口激活
@@ -48,9 +49,12 @@ public final class SuggestorCompat {
     // 刷新补全
     public static void refresh(Object suggestor) {
         if (suggestor == null) return;
-        try {
-            suggestor.getClass().getMethod("refresh").invoke(suggestor);
-        } catch (Throwable ignored) {
+        for (String name : new String[]{"refresh", "updateCommandInfo"}) {
+            try {
+                suggestor.getClass().getMethod(name).invoke(suggestor);
+                return;
+            } catch (Throwable ignored) {
+            }
         }
     }
 
@@ -58,7 +62,9 @@ public final class SuggestorCompat {
     public static void render(Object suggestor, Object g, int mouseX, int mouseY) {
         if (suggestor == null || g == null) return;
         for (Method m : suggestor.getClass().getMethods()) {
-            if (!"render".equals(m.getName()) || m.getParameterCount() != 3) continue;
+            String name = m.getName();
+            if (!("render".equals(name) || "extractRenderState".equals(name) || "extractSuggestions".equals(name))
+                || m.getParameterCount() != 3) continue;
             Class<?>[] p = m.getParameterTypes();
             if (p[0].isInstance(g) && p[1] == int.class && p[2] == int.class) {
                 try {
@@ -68,12 +74,27 @@ public final class SuggestorCompat {
                 return;
             }
         }
+        renderState(suggestor, g);
+    }
+
+    // 26.4 起单参数提交候选窗
+    private static void renderState(Object suggestor, Object g) {
+        for (String name : new String[]{"extractSuggestions", "extractRenderState"}) {
+            for (Method m : suggestor.getClass().getMethods()) {
+                if (!name.equals(m.getName()) || m.getParameterCount() != 1) continue;
+                if (!m.getParameterTypes()[0].isInstance(g)) continue;
+                try {
+                    m.invoke(suggestor, g);
+                } catch (Throwable ignored) {
+                }
+                return;
+            }
+        }
     }
 
     // 处理鼠标点击
     public static boolean mouseClicked(Object suggestor, int mouseX, int mouseY, int button) {
-        Object result = invoke(suggestor, new String[]{"mouseClicked"}, mouseX, mouseY, button);
-        return result instanceof Boolean ok && ok;
+        return InputCompat.mouseClicked(suggestor, mouseX, mouseY, button);
     }
 
     // 处理滚轮

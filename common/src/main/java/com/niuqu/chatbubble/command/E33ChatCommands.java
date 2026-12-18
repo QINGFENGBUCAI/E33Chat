@@ -19,6 +19,7 @@ import net.minecraft.server.level.ServerPlayer;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 // 服务端命令注册器
 public final class E33ChatCommands {
@@ -27,41 +28,41 @@ public final class E33ChatCommands {
 
     // 注册全部命令
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        var tpl = Commands.literal("template").requires(s -> Permissions.isOp(s));
+        var tpl = Commands.literal("template").requires(Permissions.opPredicate());
         tpl.then(Commands.literal("list").executes(ctx -> list(ctx.getSource())));
         tpl.then(Commands.literal("set")
             .then(Commands.literal("chat")
-                .then(Commands.argument("template", StringArgumentType.greedyString())
+                .then(Commands.argument("template", CommandArgs.greedyString())
                     .executes(ctx -> set(ctx.getSource(), true, StringArgumentType.getString(ctx, "template")))))
             .then(Commands.literal("whisper")
-                .then(Commands.argument("template", StringArgumentType.greedyString())
+                .then(Commands.argument("template", CommandArgs.greedyString())
                     .executes(ctx -> set(ctx.getSource(), false, StringArgumentType.getString(ctx, "template"))))));
         tpl.then(Commands.literal("remove")
             .then(Commands.literal("chat")
-                .then(Commands.argument("index", IntegerArgumentType.integer(1))
+                .then(Commands.argument("index", CommandArgs.integer(1))
                     .executes(ctx -> remove(ctx.getSource(), true, IntegerArgumentType.getInteger(ctx, "index")))))
             .then(Commands.literal("whisper")
-                .then(Commands.argument("index", IntegerArgumentType.integer(1))
+                .then(Commands.argument("index", CommandArgs.integer(1))
                     .executes(ctx -> remove(ctx.getSource(), false, IntegerArgumentType.getInteger(ctx, "index"))))));
         tpl.then(Commands.literal("clear")
             .then(Commands.literal("chat").executes(ctx -> clear(ctx.getSource(), true)))
             .then(Commands.literal("whisper").executes(ctx -> clear(ctx.getSource(), false))));
         tpl.then(Commands.literal("test")
             .then(Commands.literal("chat")
-                .then(Commands.argument("index", IntegerArgumentType.integer(1))
-                    .then(Commands.argument("text", StringArgumentType.greedyString())
+                .then(Commands.argument("index", CommandArgs.integer(1))
+                    .then(Commands.argument("text", CommandArgs.greedyString())
                         .executes(ctx -> test(ctx.getSource(), true,
                             IntegerArgumentType.getInteger(ctx, "index"),
                             StringArgumentType.getString(ctx, "text"))))))
             .then(Commands.literal("whisper")
-                .then(Commands.argument("index", IntegerArgumentType.integer(1))
-                    .then(Commands.argument("text", StringArgumentType.greedyString())
+                .then(Commands.argument("index", CommandArgs.integer(1))
+                    .then(Commands.argument("text", CommandArgs.greedyString())
                         .executes(ctx -> test(ctx.getSource(), false,
                             IntegerArgumentType.getInteger(ctx, "index"),
                             StringArgumentType.getString(ctx, "text")))))));
         dispatcher.register(Commands.literal("e33chat")
             .then(Commands.literal("gui")
-                .requires(s -> Permissions.isOp(s))
+                .requires(Permissions.opPredicate())
                 .executes(ctx -> openServerGui(ctx.getSource())))
             .then(tpl)
             .then(groupCommands()));
@@ -72,19 +73,50 @@ public final class E33ChatCommands {
         var cm = Commands.literal("group");
         cm.then(Commands.literal("list").executes(ctx -> groupList(ctx.getSource())));
         cm.then(Commands.literal("create")
-            .then(Commands.argument("name", StringArgumentType.greedyString())
+            .then(Commands.argument("name", CommandArgs.greedyString())
                 .executes(ctx -> groupCreate(ctx.getSource(), greedyName(ctx, "name")))));
+        cm.then(Commands.literal("createprivate")
+            .then(Commands.argument("name", CommandArgs.greedyString())
+                .executes(ctx -> groupCreatePrivate(ctx.getSource(), greedyName(ctx, "name")))));
+        cm.then(Commands.literal("invite")
+            .then(Commands.argument("rest", CommandArgs.greedyString())
+                .executes(ctx -> {
+                    String[] parts = splitPair(StringArgumentType.getString(ctx, "rest"));
+                    return parts != null ? groupInvite(ctx.getSource(), parts[0], parts[1])
+                        : groupUsage(ctx.getSource(), "invite");
+                })));
+        cm.then(Commands.literal("kick")
+            .then(Commands.argument("rest", CommandArgs.greedyString())
+                .executes(ctx -> {
+                    String[] parts = splitPair(StringArgumentType.getString(ctx, "rest"));
+                    return parts != null ? groupKick(ctx.getSource(), parts[0], parts[1])
+                        : groupUsage(ctx.getSource(), "kick");
+                })));
+        cm.then(Commands.literal("admin")
+            .then(Commands.argument("rest", CommandArgs.greedyString())
+                .executes(ctx -> {
+                    String[] parts = splitPair(StringArgumentType.getString(ctx, "rest"));
+                    return parts != null ? groupSetAdmin(ctx.getSource(), parts[0], parts[1], true)
+                        : groupUsage(ctx.getSource(), "admin");
+                })));
+        cm.then(Commands.literal("unadmin")
+            .then(Commands.argument("rest", CommandArgs.greedyString())
+                .executes(ctx -> {
+                    String[] parts = splitPair(StringArgumentType.getString(ctx, "rest"));
+                    return parts != null ? groupSetAdmin(ctx.getSource(), parts[0], parts[1], false)
+                        : groupUsage(ctx.getSource(), "unadmin");
+                })));
         cm.then(Commands.literal("join")
-            .then(Commands.argument("name", StringArgumentType.greedyString())
+            .then(Commands.argument("name", CommandArgs.greedyString())
                 .executes(ctx -> groupJoin(ctx.getSource(), greedyName(ctx, "name")))));
         cm.then(Commands.literal("leave")
-            .then(Commands.argument("name", StringArgumentType.greedyString())
+            .then(Commands.argument("name", CommandArgs.greedyString())
                 .executes(ctx -> groupLeave(ctx.getSource(), greedyName(ctx, "name")))));
         cm.then(Commands.literal("delete")
-            .then(Commands.argument("name", StringArgumentType.greedyString())
+            .then(Commands.argument("name", CommandArgs.greedyString())
                 .executes(ctx -> groupDelete(ctx.getSource(), greedyName(ctx, "name")))));
         cm.then(Commands.literal("msg")
-            .then(Commands.argument("rest", StringArgumentType.greedyString())
+            .then(Commands.argument("rest", CommandArgs.greedyString())
                 .executes(ctx -> {
                     String[] parts = GroupManager.splitSay(StringArgumentType.getString(ctx, "rest"));
                     return groupSay(ctx.getSource(), parts[0], parts[1]);
@@ -95,6 +127,19 @@ public final class E33ChatCommands {
     // 提取命令名称
     private static String greedyName(CommandContext<CommandSourceStack> ctx, String key) {
         return StringArgumentType.getString(ctx, key).trim();
+    }
+
+    // 拆分“群组 玩家”
+    private static String[] splitPair(String raw) {
+        if (raw == null) return null;
+        String[] parts = raw.trim().split("\\s+");
+        return parts.length == 2 && !parts[0].isEmpty() && !parts[1].isEmpty() ? parts : null;
+    }
+
+    // 输出用法提示
+    private static int groupUsage(CommandSourceStack src, String sub) {
+        src.sendFailure(Component.translatable("e33chat.group.usage", sub));
+        return 0;
     }
 
     // 获取玩家或空
@@ -110,19 +155,61 @@ public final class E33ChatCommands {
             return 0;
         }
         var groups = GroupManager.snapshot();
-        if (groups.isEmpty()) {
+        List<Map.Entry<String, GroupManager.Group>> visible = new ArrayList<>();
+        boolean op = Permissions.isOp(p);
+        for (var e : groups.entrySet()) {
+            boolean member = GroupManager.isMember(e.getKey(), p.getUUID());
+            boolean invited = GroupManager.isInvited(e.getKey(), p.getUUID());
+            if (e.getValue().inviteOnly && !member && !invited && !op) continue;
+            visible.add(e);
+        }
+        if (visible.isEmpty()) {
             src.sendSuccess(() -> Component.translatable("e33chat.group.list_empty"), false);
             return 1;
         }
-        final int size = groups.size();
+        final int size = visible.size();
         src.sendSuccess(() -> Component.translatable("e33chat.group.list_header", size), false);
-        for (var e : groups.entrySet()) {
+        for (var e : visible) {
             String gname = e.getKey();
             boolean member = GroupManager.isMember(gname, p.getUUID());
+            boolean invited = GroupManager.isInvited(gname, p.getUUID());
             int count = e.getValue().members.size();
-            src.sendSuccess(() -> Component.translatable(member
-                ? "e33chat.group.list_entry_joined" : "e33chat.group.list_entry", gname, count), false);
+            String key = member ? "e33chat.group.list_entry_joined"
+                : invited ? "e33chat.group.list_entry_invited" : "e33chat.group.list_entry";
+            src.sendSuccess(() -> Component.translatable(key, gname, count), false);
         }
+        return 1;
+    }
+
+    // 创建分组（私密）
+    private static int groupCreatePrivate(CommandSourceStack src, String name) {
+        ServerPlayer p = playerOrNull(src);
+        if (p == null) { src.sendFailure(Component.translatable("e33chat.server.console_only")); return 0; }
+        GroupManager.create(p, name, true);
+        return 1;
+    }
+
+    // 邀请玩家
+    private static int groupInvite(CommandSourceStack src, String name, String target) {
+        ServerPlayer p = playerOrNull(src);
+        if (p == null) { src.sendFailure(Component.translatable("e33chat.server.console_only")); return 0; }
+        GroupManager.invite(p, name, target);
+        return 1;
+    }
+
+    // 踢出成员
+    private static int groupKick(CommandSourceStack src, String name, String target) {
+        ServerPlayer p = playerOrNull(src);
+        if (p == null) { src.sendFailure(Component.translatable("e33chat.server.console_only")); return 0; }
+        GroupManager.kick(p, name, target);
+        return 1;
+    }
+
+    // 设置管理员
+    private static int groupSetAdmin(CommandSourceStack src, String name, String target, boolean admin) {
+        ServerPlayer p = playerOrNull(src);
+        if (p == null) { src.sendFailure(Component.translatable("e33chat.server.console_only")); return 0; }
+        GroupManager.setAdmin(p, name, target, admin);
         return 1;
     }
 

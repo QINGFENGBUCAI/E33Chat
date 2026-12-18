@@ -45,6 +45,8 @@ public final class FabricChatNetwork implements ChatNetwork {
         PayloadTypeRegistry.clientboundPlay().register(EasyBotConfigPayload.TYPE, EasyBotConfigPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(GroupChatPayload.TYPE, GroupChatPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(GroupListPayload.TYPE, GroupListPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(GroupStatePayload.TYPE, GroupStatePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(GroupMembersPayload.TYPE, GroupMembersPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ServerConfigScreenPayload.TYPE, ServerConfigScreenPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(ClientHelloPayload.TYPE, (payload, context) ->
             context.server().execute(() -> ClientHelloPayload.handleServer(context.player())));
@@ -90,6 +92,10 @@ public final class FabricChatNetwork implements ChatNetwork {
             context.client().execute(() -> GroupChatPayload.handleClient(payload)));
         ClientPlayNetworking.registerGlobalReceiver(GroupListPayload.TYPE, (payload, context) ->
             context.client().execute(() -> GroupListPayload.handleClient(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(GroupStatePayload.TYPE, (payload, context) ->
+            context.client().execute(() -> GroupStatePayload.handleClient(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(GroupMembersPayload.TYPE, (payload, context) ->
+            context.client().execute(() -> GroupMembersPayload.handleClient(payload)));
         ClientPlayNetworking.registerGlobalReceiver(ServerConfigScreenPayload.TYPE, (payload, context) ->
             context.client().execute(() -> ServerConfigScreenPayload.handleClient(payload)));
     }
@@ -141,6 +147,18 @@ public final class FabricChatNetwork implements ChatNetwork {
     }
 
     @Override
+    public void sendGroupState(ServerPlayer player, List<String> groups, List<Boolean> inviteOnly,
+                               List<Boolean> invited, List<String> roles) {
+        ServerPlayNetworking.send(player, new GroupStatePayload(groups, inviteOnly, invited, roles));
+    }
+
+    @Override
+    public void sendGroupMembers(ServerPlayer player, String group, int total,
+                                 List<String> names, List<String> roles) {
+        ServerPlayNetworking.send(player, new GroupMembersPayload(group, total, names, roles));
+    }
+
+    @Override
     public void sendServerConfigScreen(ServerPlayer player, ServerConfig config) {
         ServerConfigDto d = ServerConfigDto.of(config);
         ServerPlayNetworking.send(player, new ServerConfigScreenPayload(d.useTpa(), d.historyEnabled(),
@@ -152,7 +170,9 @@ public final class FabricChatNetwork implements ChatNetwork {
     @Override
     public void sendClientHello() {
         try {
-            if (!ClientPlayNetworking.canSend(ClientHelloPayload.TYPE)) return;
+            boolean can = ClientPlayNetworking.canSend(ClientHelloPayload.TYPE);
+            com.niuqu.chatbubble.E33Log.info("[e33chat] send hello canSend={}", can);
+            if (!can) return;
             ClientPlayNetworking.send(new ClientHelloPayload());
         } catch (RuntimeException ignored) {
         }
@@ -161,8 +181,12 @@ public final class FabricChatNetwork implements ChatNetwork {
     @Override
     public void sendGroupAction(int action, String groupName) {
         try {
+            boolean can = ClientPlayNetworking.canSend(GroupActionPayload.TYPE);
+            com.niuqu.chatbubble.E33Log.info("[e33chat] group action {} '{}' canSend={}", action, groupName, can);
+            if (!can) return;
             ClientPlayNetworking.send(new GroupActionPayload(action, groupName));
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            com.niuqu.chatbubble.E33Log.warn("[e33chat] group action failed: {}", e.toString());
         }
     }
 

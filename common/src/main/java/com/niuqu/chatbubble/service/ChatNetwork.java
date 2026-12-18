@@ -13,6 +13,8 @@ public interface ChatNetwork {
     int GROUP_JOIN = 1;
     int GROUP_LEAVE = 2;
     int GROUP_DELETE = 3;
+    int GROUP_CREATE_PRIVATE = 4;
+    int GROUP_MEMBERS = 5;
 
     // 聊天元数据
     record ChatMeta(UUID senderUUID, String senderName, String messageHash,
@@ -40,6 +42,12 @@ public interface ChatNetwork {
 
     default void sendGroupList(ServerPlayer player, boolean enabled, List<String> names,
                                List<Integer> counts, List<String> myGroups) {}
+
+    default void sendGroupState(ServerPlayer player, List<String> groups, List<Boolean> inviteOnly,
+                                List<Boolean> invited, List<String> roles) {}
+
+    default void sendGroupMembers(ServerPlayer player, String group, int total,
+                                  List<String> names, List<String> roles) {}
 
     default void sendServerConfigScreen(ServerPlayer player, ServerConfig config) {}
 

@@ -33,7 +33,8 @@ public final class EmoteStore {
     public static boolean isImageFile(File f) {
         if (f == null) return false;
         String n = f.getName().toLowerCase();
-        return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".gif");
+        return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg")
+            || n.endsWith(".gif") || n.endsWith(".webp");
     }
 
     // 刷新表情列表

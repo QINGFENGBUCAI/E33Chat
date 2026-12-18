@@ -3,15 +3,52 @@ package com.niuqu.chatbubble.compat;
 import com.niuqu.chatbubble.service.Services;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.Style;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 import java.net.URI;
+import java.util.Optional;
+import java.util.function.BiConsumer;
 
 // 文本样式版本适配
 public final class StyleCompat {
+    private static final Method VISIT_STYLED = findVisitMethod(true);
+    private static final Method VISIT_LEGACY = VISIT_STYLED == null ? findVisitMethod(false) : null;
+
     // 禁止外部实例化
     private StyleCompat() {}
+
+    // 遍历带样式文本（26.4 起 visit 增加默认值参数）
+    public static void visit(FormattedText text, Style baseStyle, BiConsumer<Style, String> consumer) {
+        if (text == null || consumer == null) return;
+        FormattedText.StyledContentConsumer<Object> collector = (style, part) -> {
+            consumer.accept(style, part);
+            return Optional.empty();
+        };
+        try {
+            if (VISIT_STYLED != null) {
+                VISIT_STYLED.invoke(text, collector, Optional.empty(), baseStyle);
+            } else if (VISIT_LEGACY != null) {
+                VISIT_LEGACY.invoke(text, collector, baseStyle);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    // 查找 visit 方法
+    private static Method findVisitMethod(boolean withDefaultValue) {
+        try {
+            Class<?> consumerType = Class.forName("net.minecraft.network.chat.FormattedText$StyledContentConsumer");
+            return withDefaultValue
+                ? FormattedText.class.getMethod("visit", consumerType, Object.class, Style.class)
+                : FormattedText.class.getMethod("visit", consumerType, Style.class);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
 
     // 提取点击事件值
     public static String clickValue(ClickEvent click) {
@@ -90,10 +127,6 @@ public final class StyleCompat {
 
     // 按名称查找类
     private static Class<?> findClass(String name) {
-        try {
-            return Class.forName(name);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return Reflect.classOrNull(name);
     }
 }

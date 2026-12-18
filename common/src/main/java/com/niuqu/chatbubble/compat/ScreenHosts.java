@@ -109,19 +109,17 @@ public final class ScreenHosts {
 
     // 查找单参数方法（含 protected）
     private static Method findMethod(Class<?> type, String name, Object arg) {
-        for (Class<?> c = type; c != null; c = c.getSuperclass()) {
-            for (Method m : c.getDeclaredMethods()) {
-                if (!name.equals(m.getName()) || m.getParameterCount() != 1) continue;
-                if (!m.getParameterTypes()[0].isInstance(arg)) continue;
-                return m;
-            }
-        }
-        return null;
+        return Reflect.methodByArg(type, name, arg);
     }
 
     // 反射绘制控件
     private static void renderChild(Object child, Object g, int mouseX, int mouseY, float partialTick) {
         if (child == null || g == null) return;
+        if (!renderLegacy(child, g, mouseX, mouseY, partialTick)) renderState(child, g);
+    }
+
+    // 26.4 之前：四参数绘制
+    private static boolean renderLegacy(Object child, Object g, int mouseX, int mouseY, float partialTick) {
         for (String name : new String[]{"render", "extractRenderState"}) {
             for (Method m : child.getClass().getMethods()) {
                 if (!name.equals(m.getName()) || m.getParameterCount() != 4) continue;
@@ -131,8 +129,24 @@ public final class ScreenHosts {
                         m.invoke(child, g, mouseX, mouseY, partialTick);
                     } catch (Throwable ignored) {
                     }
-                    return;
+                    return true;
                 }
+            }
+        }
+        return false;
+    }
+
+    // 26.4 起：单参数状态提交
+    private static void renderState(Object child, Object g) {
+        for (String name : new String[]{"extractRenderState", "render"}) {
+            for (Method m : child.getClass().getMethods()) {
+                if (!name.equals(m.getName()) || m.getParameterCount() != 1) continue;
+                if (!m.getParameterTypes()[0].isInstance(g)) continue;
+                try {
+                    m.invoke(child, g);
+                } catch (Throwable ignored) {
+                }
+                return;
             }
         }
     }

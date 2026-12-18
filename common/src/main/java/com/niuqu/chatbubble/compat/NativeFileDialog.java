@@ -24,10 +24,12 @@ public final class NativeFileDialog {
             AtomicReference<File> picked = new AtomicReference<>();
             try {
                 SwingUtilities.invokeAndWait(() -> {
-                    FileDialog fd = new FileDialog((Frame) null, "Select emote image");
+                    FileDialog fd = new FileDialog((Frame) null, "Select emote image", FileDialog.LOAD);
+                    fd.setMultipleMode(false);
                     fd.setFilenameFilter((dir, name) -> {
                         String n = name.toLowerCase();
-                        return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg");
+                        return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg")
+                            || n.endsWith(".gif") || n.endsWith(".bmp") || n.endsWith(".webp");
                     });
                     fd.setVisible(true);
                     File[] files = fd.getFiles();

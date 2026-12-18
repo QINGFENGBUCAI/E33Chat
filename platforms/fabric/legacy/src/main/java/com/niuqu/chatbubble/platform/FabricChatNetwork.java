@@ -99,6 +99,14 @@ public final class FabricChatNetwork implements ChatNetwork {
             GroupListPayload payload = GroupListPayload.read(buf);
             client.execute(() -> GroupListPayload.handleClient(payload));
         });
+        ClientPlayNetworking.registerGlobalReceiver(GroupStatePayload.ID, (client, handler, buf, sender) -> {
+            GroupStatePayload payload = GroupStatePayload.read(buf);
+            client.execute(() -> GroupStatePayload.handleClient(payload));
+        });
+        ClientPlayNetworking.registerGlobalReceiver(GroupMembersPayload.ID, (client, handler, buf, sender) -> {
+            GroupMembersPayload payload = GroupMembersPayload.read(buf);
+            client.execute(() -> GroupMembersPayload.handleClient(payload));
+        });
         ClientPlayNetworking.registerGlobalReceiver(ServerConfigScreenPayload.ID, (client, handler, buf, sender) -> {
             ServerConfigScreenPayload payload = ServerConfigScreenPayload.read(buf);
             client.execute(() -> ServerConfigScreenPayload.handleClient(payload));
@@ -157,6 +165,20 @@ public final class FabricChatNetwork implements ChatNetwork {
                               List<Integer> counts, List<String> myGroups) {
         ServerPlayNetworking.send(player, GroupListPayload.ID,
             new GroupListPayload(enabled, names, counts, myGroups).write(PacketByteBufs.create()));
+    }
+
+    @Override
+    public void sendGroupState(ServerPlayer player, List<String> groups, List<Boolean> inviteOnly,
+                               List<Boolean> invited, List<String> roles) {
+        ServerPlayNetworking.send(player, GroupStatePayload.ID,
+            new GroupStatePayload(groups, inviteOnly, invited, roles).write(PacketByteBufs.create()));
+    }
+
+    @Override
+    public void sendGroupMembers(ServerPlayer player, String group, int total,
+                                 List<String> names, List<String> roles) {
+        ServerPlayNetworking.send(player, GroupMembersPayload.ID,
+            new GroupMembersPayload(group, total, names, roles).write(PacketByteBufs.create()));
     }
 
     @Override

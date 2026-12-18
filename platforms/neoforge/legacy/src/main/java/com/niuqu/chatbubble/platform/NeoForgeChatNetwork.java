@@ -77,6 +77,10 @@ public final class NeoForgeChatNetwork implements ChatNetwork {
             (payload, context) -> context.enqueueWork(() -> GroupChatPayload.handleClient(payload)));
         registrar.playToClient(GroupListPayload.TYPE, GroupListPayload.CODEC,
             (payload, context) -> context.enqueueWork(() -> GroupListPayload.handleClient(payload)));
+        registrar.playToClient(GroupStatePayload.TYPE, GroupStatePayload.CODEC,
+            (payload, context) -> context.enqueueWork(() -> GroupStatePayload.handleClient(payload)));
+        registrar.playToClient(GroupMembersPayload.TYPE, GroupMembersPayload.CODEC,
+            (payload, context) -> context.enqueueWork(() -> GroupMembersPayload.handleClient(payload)));
         registrar.playToClient(ServerConfigScreenPayload.TYPE, ServerConfigScreenPayload.CODEC,
             (payload, context) -> context.enqueueWork(() -> ServerConfigScreenPayload.handleClient(payload)));
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent login) -> {
@@ -141,6 +145,18 @@ public final class NeoForgeChatNetwork implements ChatNetwork {
     public void sendGroupList(ServerPlayer player, boolean enabled, List<String> names,
                               List<Integer> counts, List<String> myGroups) {
         PacketDistributor.sendToPlayer(player, new GroupListPayload(enabled, names, counts, myGroups));
+    }
+
+    @Override
+    public void sendGroupState(ServerPlayer player, List<String> groups, List<Boolean> inviteOnly,
+                               List<Boolean> invited, List<String> roles) {
+        PacketDistributor.sendToPlayer(player, new GroupStatePayload(groups, inviteOnly, invited, roles));
+    }
+
+    @Override
+    public void sendGroupMembers(ServerPlayer player, String group, int total,
+                                 List<String> names, List<String> roles) {
+        PacketDistributor.sendToPlayer(player, new GroupMembersPayload(group, total, names, roles));
     }
 
     @Override

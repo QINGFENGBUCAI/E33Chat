@@ -1,6 +1,7 @@
 package com.niuqu.chatbubble.ui;
 
 import com.niuqu.chatbubble.compat.InputCompat;
+import com.niuqu.chatbubble.render.Animation;
 import com.niuqu.chatbubble.render.ChatBubbleTheme;
 import com.niuqu.chatbubble.render.GuiTextApi;
 import com.niuqu.chatbubble.service.Services;
@@ -10,7 +11,6 @@ import com.niuqu.chatbubble.texture.UiTextureManager;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 
 import java.util.ArrayList;
 
@@ -40,7 +40,7 @@ public class ChatQuickChatPanel {
         int listH = visiblePhrases * ROW_H;
         int separatorH = visiblePhrases > 0 ? 4 : 0;
         int panelH = 8 + listH + separatorH + 20;
-        int px = Mth.clamp(panelX + panelW / 2 - W / 2, panelX + 2, panelX + panelW - W - 2);
+        int px = Animation.clamp(panelX + panelW / 2 - W / 2, panelX + 2, panelX + panelW - W - 2);
         int py = barTop - panelH - 4;
         ColoredTextureRenderer.drawWithAlpha(g, UiTextureManager.id(UiElement.CONTENT_BG),
             px, py, W, panelH, alpha);
@@ -113,7 +113,7 @@ public class ChatQuickChatPanel {
         int listH = visiblePhrases * ROW_H;
         int separatorH = visiblePhrases > 0 ? 4 : 0;
         int panelH = 8 + listH + separatorH + 20;
-        int px = Mth.clamp(panelX + panelW / 2 - W / 2, panelX + 2, panelX + panelW - W - 2);
+        int px = Animation.clamp(panelX + panelW / 2 - W / 2, panelX + 2, panelX + panelW - W - 2);
         int py = barTop - panelH - 4;
         int inputX = px + 4;
         int inputY = py + 4 + listH + separatorH + 4;
@@ -129,7 +129,7 @@ public class ChatQuickChatPanel {
         int listH = visiblePhrases * ROW_H;
         int separatorH = visiblePhrases > 0 ? 4 : 0;
         int panelH = 8 + listH + separatorH + 20;
-        int px = Mth.clamp(panelX + panelW / 2 - W / 2, panelX + 2, panelX + panelW - W - 2);
+        int px = Animation.clamp(panelX + panelW / 2 - W / 2, panelX + 2, panelX + panelW - W - 2);
         int py = barTop - panelH - 4;
         if (mx < px || mx > px + W || my < py || my > py + panelH) {
             requestClose();
@@ -163,6 +163,6 @@ public class ChatQuickChatPanel {
     public void handleScroll(double scrollY) {
         var phrases = Services.config().quickChatPhrases();
         int maxScroll = Math.max(0, phrases.size() - MAX_VISIBLE);
-        scrollOffset = Mth.clamp(scrollOffset - (int) scrollY, 0, maxScroll);
+        scrollOffset = Animation.clamp(scrollOffset - (int) scrollY, 0, maxScroll);
     }
 }

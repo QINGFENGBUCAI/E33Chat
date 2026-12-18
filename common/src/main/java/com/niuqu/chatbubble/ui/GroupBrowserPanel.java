@@ -20,6 +20,7 @@ public class GroupBrowserPanel {
     public static final int ACT_JOIN = 101;
     public static final int ACT_LEAVE = 102;
     public static final int ACT_CREATE = 103;
+    public static final int ACT_MEMBERS = 104;
 
     static final int PANEL_W = 230;
     static final int ROW_H = 16;
@@ -30,12 +31,14 @@ public class GroupBrowserPanel {
 
     public boolean visible;
     public String actionGroup;
+    public boolean createPrivate;
 
     private int px, py, w, h;
     private final List<int[]> rowRects = new ArrayList<>();
     private final List<String> rowGroups = new ArrayList<>();
     private int[] leaveBtn = null;
     private int[] createBtn = null;
+    private int[] privateBox = null;
 
     // 计算可见行数
     private static int visibleRows(int groupCount) {
@@ -45,7 +48,7 @@ public class GroupBrowserPanel {
     // 计算面板高度
     public static int panelHeight(int groupCount) {
         int rows = visibleRows(groupCount);
-        return TITLE_H + 4 + rows * (ROW_H + 2) + 4 + INPUT_H + 6;
+        return TITLE_H + 4 + rows * (ROW_H + 2) + 4 + INPUT_H + 2 + INPUT_H + 6;
     }
 
     // 绘制分组面板
@@ -70,6 +73,7 @@ public class GroupBrowserPanel {
         rowRects.clear();
         rowGroups.clear();
         leaveBtn = null;
+        privateBox = null;
         var groups = List.copyOf(GroupChannelState.knownGroups);
         int rows = visibleRows(groups.size());
         for (int i = 0; i < rows; i++) {
@@ -85,7 +89,14 @@ public class GroupBrowserPanel {
                 GuiApi.fill(g, px + 3, rowY, px + w - 3, rowY + ROW_H,
                     ChatBubbleTheme.alphaBlend(c.sidebarItemHover(), a255));
             }
-            GuiTextApi.drawString(g, font, name, px + 6, rowY + (ROW_H - font.lineHeight) / 2 + 1,
+            String label = name;
+            if (GroupChannelState.isInviteOnly(name)) {
+                label += " " + Component.translatable("e33chat.group.private_mark").getString();
+            }
+            if (!joined && GroupChannelState.isInvited(name)) {
+                label += " " + Component.translatable("e33chat.group.invited_mark").getString();
+            }
+            GuiTextApi.drawString(g, font, label, px + 6, rowY + (ROW_H - font.lineHeight) / 2 + 1,
                 ChatBubbleTheme.alphaBlend(c.textPrimary(), a255), false);
             rowRects.add(new int[]{px + 3, rowY, px + w - 3, rowY + ROW_H});
             rowGroups.add(name);
@@ -136,6 +147,20 @@ public class GroupBrowserPanel {
         GuiTextApi.drawString(g, font, create, bx + 4, y + (INPUT_H - font.lineHeight) / 2 + 1,
             ChatBubbleTheme.alphaBlend(c.textPrimary(), a255), false);
         createBtn = new int[]{bx, y, bx + bw, y + INPUT_H};
+        y += INPUT_H + 2;
+        int box = 9;
+        int by = y + (INPUT_H - box) / 2;
+        GuiApi.fill(g, px + 6, by, px + 6 + box, by + box,
+            ChatBubbleTheme.alphaBlend(c.popupBg(), a255));
+        GuiTextApi.border(g, px + 6, by, box, box,
+            ChatBubbleTheme.alphaBlend(createPrivate ? c.textPrimary() : c.divider(), a255));
+        if (createPrivate) {
+            GuiApi.fill(g, px + 8, by + 2, px + 6 + box - 2, by + box - 2,
+                ChatBubbleTheme.alphaBlend(c.textPrimary(), a255));
+        }
+        GuiTextApi.drawString(g, font, Component.translatable("e33chat.group.create_private").getString(),
+            px + 6 + box + 4, by, ChatBubbleTheme.alphaBlend(c.textSecondary(), a255), false);
+        privateBox = new int[]{px + 6, by, px + 6 + box, by + box};
     }
 
     // 处理点击事件
@@ -143,6 +168,10 @@ public class GroupBrowserPanel {
                            int panelX, int panelW, int barTop, EditBox createInput) {
         if (!visible) return ACT_NONE;
         if (mx < px || mx > px + w || my < py || my > py + h) return ACT_NONE;
+        if (privateBox != null && over(mx, my, privateBox)) {
+            createPrivate = !createPrivate;
+            return -1;
+        }
         if (createBtn != null && over(mx, my, createBtn)) {
             actionGroup = createInput.getValue().trim();
             if (!actionGroup.isEmpty()) {
@@ -160,7 +189,7 @@ public class GroupBrowserPanel {
             int[] r = rowRects.get(i);
             if (over(mx, my, new int[]{r[0], r[1], r[2], r[3]})) {
                 actionGroup = rowGroups.get(i);
-                return GroupChannelState.myGroups.contains(actionGroup) ? -1 : ACT_JOIN;
+                return GroupChannelState.myGroups.contains(actionGroup) ? ACT_MEMBERS : ACT_JOIN;
             }
         }
         return -1;

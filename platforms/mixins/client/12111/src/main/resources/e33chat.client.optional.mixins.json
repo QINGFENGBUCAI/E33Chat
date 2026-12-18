@@ -1,7 +1,0 @@
-{
-  "required": false,
-  "minVersion": "0.8",
-  "package": "com.niuqu.chatbubble.mixin",
-  "compatibilityLevel": "JAVA_17",
-  "client": []
-}

@@ -7,11 +7,11 @@
 </p>
 
 <p align="center">
-  <img alt="MC" src="https://img.shields.io/badge/MC-1.20.1--26.3-green">
+  <img alt="MC" src="https://img.shields.io/badge/MC-1.20.1--26.4-green">
   <img alt="Loader" src="https://img.shields.io/badge/Loader-Fabric%20%7C%20NeoForge-orange">
   <img alt="Side" src="https://img.shields.io/badge/Side-Client%20required,%20server%20optional-blue">
   <img alt="Java" src="https://img.shields.io/badge/Java-17%2B%20%7C%2021%2B%20%7C%2025-yellow">
-  <img alt="Version" src="https://img.shields.io/badge/Version-2.4.25--pre7-informational">
+  <img alt="Version" src="https://img.shields.io/badge/Version-2.5.0-informational">
   <img alt="License" src="https://img.shields.io/badge/License-MIT-brightgreen">
 </p>
 
@@ -49,8 +49,8 @@ E33Chat 是一款聊天增强模组，把原版聊天 HUD 重做成聊天 APP �
 
 | 依赖 | 类型 | 说明 |
 |---|---|---|
-| Minecraft | 必需 | 1.20.1 ~ 26.3（17 个 Fabric + 5 个 NeoForge 目标，按版本与加载器下载对应 JAR）|
-| Java | 必需 | 17+（1.20.1）/ 21+（1.21.x）/ 25（26.x）|
+| Minecraft | 必需 | 1.20.1 ~ 26.4（18 个 Fabric + 6 个 NeoForge 目标，按版本与加载器下载对应 JAR）|
+| Java | 必需 | 17+（1.20.1/1.20.4）/ 21+（1.20.6~1.21.11）/ 25（26.x）|
 | Fabric Loader | Fabric 必需 | 0.16.0+（26.x 需 0.19.0+）|
 | Fabric API | Fabric 必需 | 任意兼容版本 |
 | NeoForge | NeoForge 必需 | 与 Minecraft 版本匹配的 NeoForge |
@@ -259,7 +259,7 @@ E33Chat 重做了聊天 HUD 的「谁说的」判定层，目标是把玩家消�
 
 ## 已知限制
 
-1. 支持 Fabric 与 NeoForge，覆盖 1.20.1 ~ 26.3 共 22 个目标（17 Fabric + 5 NeoForge），每个 JAR 与 Minecraft 版本 + 加载器一一对应
+1. 支持 Fabric 与 NeoForge，覆盖 1.20.1 ~ 26.4 共 24 个目标（18 Fabric + 6 NeoForge），每个 JAR 与 Minecraft 版本 + 加载器一一对应
 2. 昵称与真名毫无关联、且插件既没挂「点击私聊」也没同步 Tab 名时，消息显示为系统灰字（模板也救不了——名字门槛与守卫共享同一解析源）
 3. 服务器把玩家消息转成与聊天同构的广播格式（如 `系统>>Steve: xxx`）时，纯客户端无法可靠识别
 4. 名字与内容之间纯空格、无任何分隔符的聊天格式，无法识别玩家
@@ -361,19 +361,19 @@ E33Chat 重做了聊天 HUD 的「谁说的」判定层，目标是把玩家消�
 
 ## 开发与构建
 
-本仓库用 Stonecutter + Architectury 让 22 个目标（17 Fabric + 5 NeoForge，1.20.1 ~ 26.3）共用一份源码：`common/` 与 `platforms/` 存放共享代码，`versions/<版本>-<加载器>` 为各节点子项目（26.x 走 Mojang 官方无混淆映射）。
+本仓库用 Stonecutter + Architectury 让 24 个目标（18 Fabric + 6 NeoForge，1.20.1 ~ 26.4）共用一份源码：`common/` 与 `platforms/` 存放共享代码，`versions/<版本>-<加载器>` 为各节点子项目（26.x 走 Mojang 官方无混淆映射）。
 
 ```bash
-# 构建全部 22 个节点
+# 构建全部 24 个节点
 ./gradlew build
 
 # 只构建某一个节点（产物在各节点 build/libs/ 下）
 ./gradlew :1.20.1-fabric:build
 ./gradlew :26.1-fabric:build
-./gradlew :26.3-neoforge:build
+./gradlew :26.4-neoforge:build
 ```
 
-- Java：JDK 25 运行 Gradle（旧版本目标通过 `options.release` 产出对应字节码）
+- Java：Gradle 运行在 JDK 25，各节点按版本声明独立 toolchain（1.20.1/1.20.4 为 17，1.20.6 ~ 1.21.11 为 21，26.x 为 25）
 - 客户端调试：`./gradlew :26.1-fabric:runClient` / `./gradlew :26.1-neoforge:runClient`
 
 ---

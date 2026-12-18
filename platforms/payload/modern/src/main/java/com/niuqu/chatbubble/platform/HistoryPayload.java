@@ -2,20 +2,20 @@ package com.niuqu.chatbubble.platform;
 
 import com.niuqu.chatbubble.chat.HistoryEntryView;
 import com.niuqu.chatbubble.service.ChatClientHandlers;
+import com.niuqu.chatbubble.compat.PayloadId;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-// 聊天历史同步包（1.20.6 - 1.21.10 自定义负载）
+// 聊天历史同步包（1.20.6 - 26.4 自定义负载）
 public record HistoryPayload(List<HistoryEntry> entries) implements CustomPacketPayload {
     // 负载标识
     public static final CustomPacketPayload.Type<HistoryPayload> TYPE =
-        new CustomPacketPayload.Type<>(ResourceLocation.tryBuild("e33chat", "chat_history"));
+        PayloadId.of("chat_history");
 
     // 负载编解码器
     public static final StreamCodec<FriendlyByteBuf, HistoryPayload> CODEC =

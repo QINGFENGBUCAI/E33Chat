@@ -62,6 +62,7 @@ public final class ChatBubbleHudOverlay {
         Object screen = ScreenCompat.currentScreen();
         if (screen == null) return;
         if (!"ChatBubbleScreen".equals(screen.getClass().getSimpleName())) return;
+        MentionNotificationBanner.INSTANCE.tick();
         MentionNotificationBanner.INSTANCE.render(g,
             mc.getWindow().getGuiScaledWidth(),
             mc.getWindow().getGuiScaledHeight());

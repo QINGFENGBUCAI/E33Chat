@@ -54,12 +54,27 @@ public final class ChatClientHandlers {
                                    String quoteSender, String quoteContent) {
         ChatMessageStore.addGroupMessage(Component.literal(content), senderUUID,
             Component.literal(senderName), group, quoteSender, quoteContent);
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || senderUUID == null || !senderUUID.equals(mc.player.getUUID())) {
+            GroupChannelState.markUnread(group);
+        }
     }
 
     // 群组列表
     public static void onGroupList(boolean enabled, List<String> names, List<Integer> counts, List<String> myGroups) {
         GroupChannelState.enabled = enabled;
         GroupChannelState.applyDirectory(names, counts, myGroups);
+    }
+
+    // 群组成员
+    public static void onGroupMembers(String group, int total, List<String> names, List<String> roles) {
+        GroupChannelState.applyMembers(group, total, names, roles);
+    }
+
+    // 群组状态
+    public static void onGroupState(List<String> groups, List<Boolean> inviteOnly,
+                                    List<Boolean> invited, List<String> roles) {
+        GroupChannelState.applyState(groups, inviteOnly, invited, roles);
     }
 
     // 打开服务端配置界面

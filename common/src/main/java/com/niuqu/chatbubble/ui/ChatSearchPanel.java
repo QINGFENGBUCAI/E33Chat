@@ -5,11 +5,9 @@ import com.niuqu.chatbubble.render.GuiTextApi;
 import com.niuqu.chatbubble.texture.ColoredTextureRenderer;
 import com.niuqu.chatbubble.texture.UiElement;
 import com.niuqu.chatbubble.texture.UiTextureManager;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 
 import java.util.List;
 
@@ -24,9 +22,7 @@ public class ChatSearchPanel {
 
     // 限制面板横坐标
     static int clampX(int px, int pw, int panelX, int panelW) {
-        int screenW = Minecraft.getInstance().getWindow().getGuiScaledWidth();
-        int max = Math.min(panelX + panelW - pw - 2, screenW - pw - 2);
-        return Mth.clamp(px, Math.min(panelX + 2, max), max);
+        return ChatUiShared.clampPanelX(px, pw, panelX, panelW);
     }
 
     // 计算面板宽度

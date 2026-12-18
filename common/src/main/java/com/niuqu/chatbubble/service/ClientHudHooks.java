@@ -1,6 +1,7 @@
 package com.niuqu.chatbubble.service;
 
 import com.niuqu.chatbubble.chat.notification.ChatMessageEffects;
+import com.niuqu.chatbubble.compat.InputCompat;
 import com.niuqu.chatbubble.compat.ScreenCompat;
 import com.niuqu.chatbubble.render.ChatBubbleHudOverlay;
 import com.niuqu.chatbubble.store.ChatMessageStore;
@@ -20,17 +21,16 @@ public final class ClientHudHooks {
     // 客户端帧更新
     public static void tick() {
         Minecraft mc = Minecraft.getInstance();
+        // B 层行为测试驱动
+        DevTestBridge.onClientTick(mc);
         if (!Services.config().enabled()) return;
         ChatMessageStore.setCurrentWorld(worldKey(mc));
         ChatMessageStore.maybeAutoSave();
         if (ScreenCompat.currentScreen() == null) {
-            boolean down = mc.mouseHandler.isLeftPressed();
+            boolean down = InputCompat.leftMouseDown();
             if (down && !leftWasDown) {
-                double mx = mc.mouseHandler.xpos()
-                    * (double) mc.getWindow().getGuiScaledWidth() / (double) mc.getWindow().getWidth();
-                double my = mc.mouseHandler.ypos()
-                    * (double) mc.getWindow().getGuiScaledHeight() / (double) mc.getWindow().getHeight();
-                if (ChatBubbleHudOverlay.isMouseOverIcon(mx, my)) openChat();
+                double[] pos = InputCompat.mousePosition();
+                if (ChatBubbleHudOverlay.isMouseOverIcon(pos[0], pos[1])) openChat();
             }
             leftWasDown = down;
         } else {

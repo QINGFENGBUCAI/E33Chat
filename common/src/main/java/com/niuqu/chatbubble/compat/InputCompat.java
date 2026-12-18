@@ -51,9 +51,50 @@ public final class InputCompat {
 
     // 构造按键事件
     public static Object key(int keyCode, int scanCode, int modifiers) {
+        boolean modern = atLeast263();
+        int key = modern ? hidKey(keyCode) : keyCode;
+        int shortcut = modern && scanCode == 0 ? keyCode : scanCode;
+        Object event = newInstance("net.minecraft.client.input.KeyEvent",
+            new Class<?>[]{int.class, int.class, int.class, boolean.class},
+            new Object[]{key, shortcut, modifiers, false});
+        if (event == null) {
+            event = newInstance("net.minecraft.client.input.KeyEvent",
+                new Class<?>[]{int.class, int.class, int.class},
+                new Object[]{key, shortcut, modifiers});
+        }
+        if (event != null) return event;
         return newInstance("net.minecraft.client.input.KeyInput",
             new Class<?>[]{int.class, int.class, int.class},
             new Object[]{rawKey(keyCode), scanCode, modifiers});
+    }
+
+    // GLFW 键号转 26.3 的 HID 键值
+    private static int hidKey(int keyCode) {
+        return switch (keyCode) {
+            case 256 -> 41;
+            case 257, 335 -> 40;
+            case 258 -> 43;
+            case 259 -> 42;
+            case 260 -> 73;
+            case 261 -> 76;
+            case 262 -> 79;
+            case 263 -> 80;
+            case 264 -> 81;
+            case 265 -> 82;
+            case 266 -> 75;
+            case 267 -> 78;
+            case 268 -> 74;
+            case 269 -> 77;
+            case 340 -> 225;
+            case 341 -> 224;
+            case 342 -> 226;
+            case 343 -> 227;
+            case 344 -> 229;
+            case 345 -> 228;
+            case 346 -> 230;
+            case 347 -> 231;
+            default -> keyCode;
+        };
     }
 
     // 转发鼠标点击
@@ -113,6 +154,7 @@ public final class InputCompat {
     // 取事件扫描码
     public static int eventScan(Object event) {
         Object value = call(event, "scancode");
+        if (value == null) value = call(event, "keycode");
         return value instanceof Number n ? n.intValue() : 0;
     }
 
@@ -162,6 +204,41 @@ public final class InputCompat {
     // 判断控制键按下
     public static boolean hasControl(int modifiers) {
         return atLeast263() ? (modifiers & 192) != 0 : (modifiers & 0x2) != 0;
+    }
+
+    // 鼠标左键是否按下（HUD 场景）
+    public static boolean leftMouseDown() {
+        Object mc = staticCall("net.minecraft.client.Minecraft", "getInstance");
+        Object handler = field(mc, "mouseHandler");
+        Object pressed = call(handler, "isLeftPressed");
+        if (pressed instanceof Boolean down) return down;
+        Object options = field(mc, "options");
+        return Boolean.TRUE.equals(call(field(options, "keyAttack"), "isDown"));
+    }
+
+    // 鼠标 GUI 坐标
+    public static double[] mousePosition() {
+        Object mc = staticCall("net.minecraft.client.Minecraft", "getInstance");
+        Object handler = field(mc, "mouseHandler");
+        Object window = call(mc, "getWindow");
+        Object scaledX = call(handler, "getScaledXPos", window);
+        Object scaledY = call(handler, "getScaledYPos", window);
+        if (scaledX instanceof Number x && scaledY instanceof Number y) {
+            return new double[]{x.doubleValue(), y.doubleValue()};
+        }
+        double rawX = number(call(handler, "xpos"));
+        double rawY = number(call(handler, "ypos"));
+        double guiW = number(call(window, "getGuiScaledWidth"));
+        double guiH = number(call(window, "getGuiScaledHeight"));
+        double winW = number(call(window, "getWidth"));
+        double winH = number(call(window, "getHeight"));
+        if (winW <= 0 || winH <= 0) return new double[]{rawX, rawY};
+        return new double[]{rawX * guiW / winW, rawY * guiH / winH};
+    }
+
+    // 数值转换
+    private static double number(Object value) {
+        return value instanceof Number n ? n.doubleValue() : 0;
     }
 
     // 判断上档键按下
@@ -256,16 +333,7 @@ public final class InputCompat {
 
     // 装箱类型
     private static Class<?> boxed(Class<?> type) {
-        if (!type.isPrimitive()) return type;
-        if (type == int.class) return Integer.class;
-        if (type == long.class) return Long.class;
-        if (type == float.class) return Float.class;
-        if (type == double.class) return Double.class;
-        if (type == boolean.class) return Boolean.class;
-        if (type == short.class) return Short.class;
-        if (type == byte.class) return Byte.class;
-        if (type == char.class) return Character.class;
-        return type;
+        return Reflect.boxed(type);
     }
 
     // 反射调用单参方法
@@ -311,10 +379,6 @@ public final class InputCompat {
 
     // 按名称查找类
     private static Class<?> findClass(String name) {
-        try {
-            return Class.forName(name);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return Reflect.classOrNull(name);
     }
 }

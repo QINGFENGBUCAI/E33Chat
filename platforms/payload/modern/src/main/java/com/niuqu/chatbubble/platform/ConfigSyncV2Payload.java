@@ -1,21 +1,21 @@
 package com.niuqu.chatbubble.platform;
 
 import com.niuqu.chatbubble.service.ChatClientHandlers;
+import com.niuqu.chatbubble.compat.PayloadId;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
 import java.util.List;
 
-// 完整配置同步包（1.20.6 - 1.21.10 自定义负载）
+// 完整配置同步包（1.20.6 - 26.4 自定义负载）
 public record ConfigSyncV2Payload(boolean useTpa, List<String> chatTemplates,
                                   List<String> whisperTemplates, boolean templateDebug)
     implements CustomPacketPayload {
     // 负载标识
     public static final CustomPacketPayload.Type<ConfigSyncV2Payload> TYPE =
-        new CustomPacketPayload.Type<>(ResourceLocation.tryBuild("e33chat", "config_sync_v2"));
+        PayloadId.of("config_sync_v2");
 
     // 负载编解码器
     public static final StreamCodec<FriendlyByteBuf, ConfigSyncV2Payload> CODEC =

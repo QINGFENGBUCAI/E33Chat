@@ -1,11 +1,11 @@
 package com.niuqu.chatbubble.render;
 
 import com.mojang.authlib.GameProfile;
+import com.niuqu.chatbubble.compat.Reflect;
 import com.niuqu.chatbubble.service.Identifiers;
 import com.niuqu.chatbubble.texture.ColoredTextureRenderer;
 
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -166,6 +166,10 @@ public final class SkinResolver {
                                   int x, int y, int baseSize, int hatSize,
                                   float alpha, boolean offline) {
         if (g == null || alpha <= 0.003f) return;
+        if (offline && com.niuqu.chatbubble.service.Services.config() != null
+            && Boolean.FALSE.equals(com.niuqu.chatbubble.service.Services.config().offlineHeadMask())) {
+            offline = false;
+        }
         Object skin = getSkin(uuid, name);
         if (skin == null) return;
         float level = offline ? OFFLINE_LEVEL : 1f;
@@ -222,7 +226,10 @@ public final class SkinResolver {
                 Object manager = call(mc, "getSkinManager");
                 Object loaded = call(manager, "getOrLoad", profile);
                 if (loaded instanceof java.util.concurrent.CompletableFuture<?> future) {
-                    Object skin = future.get();
+                    // 皮肤是异步加载的，未完成时直接回落默认皮肤：
+                    // 该调用位于渲染线程，一旦阻塞等待就会整屏卡死
+                    if (!future.isDone()) return defaultSkin(id, name);
+                    Object skin = future.getNow(null);
                     Object tex = skinTexture(skin);
                     RESOLVE_INFLIGHT.remove(key);
                     if (tex != null) return tex;
@@ -329,42 +336,16 @@ public final class SkinResolver {
 
     // 装箱类型
     private static Class<?> boxed(Class<?> type) {
-        if (!type.isPrimitive()) return type;
-        if (type == int.class) return Integer.class;
-        if (type == long.class) return Long.class;
-        if (type == float.class) return Float.class;
-        if (type == double.class) return Double.class;
-        if (type == boolean.class) return Boolean.class;
-        if (type == short.class) return Short.class;
-        if (type == byte.class) return Byte.class;
-        if (type == char.class) return Character.class;
-        return type;
+        return Reflect.boxed(type);
     }
 
     // 反射读取字段
     private static Object field(Object target, String name) {
-        if (target == null) return null;
-        Class<?> cur = target.getClass();
-        while (cur != null) {
-            try {
-                Field f = cur.getDeclaredField(name);
-                f.setAccessible(true);
-                return f.get(target);
-            } catch (Throwable ignored) {
-                cur = cur.getSuperclass();
-            }
-        }
-        return null;
+        return Reflect.readField(target, name);
     }
 
     // 按名称查找类
     private static Class<?> findClass(String... names) {
-        for (String name : names) {
-            try {
-                return Class.forName(name);
-            } catch (Throwable ignored) {
-            }
-        }
-        return null;
+        return Reflect.classNamed(names);
     }
 }

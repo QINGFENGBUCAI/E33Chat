@@ -2,6 +2,10 @@ package com.niuqu.chatbubble.chat;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Optional;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
 
 // 消息展示解析
 public final class MessagePresentation {
@@ -315,5 +319,65 @@ public final class MessagePresentation {
             break;
         }
         return i;
+    }
+
+    // 解析 & 颜色代码
+    public static Component parseColorCodes(String s) {
+        if (s == null) return Component.empty();
+        if (s.indexOf('&') < 0) return Component.literal(s);
+        MutableComponent out = Component.empty();
+        Style style = Style.EMPTY;
+        StringBuilder run = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '&' && i + 1 < s.length() && isFormatCode(s.charAt(i + 1))) {
+                if (run.length() > 0) {
+                    out.append(Component.literal(run.toString()).withStyle(style));
+                    run.setLength(0);
+                }
+                style = applyCode(style, s.charAt(i + 1));
+                i++;
+            } else {
+                run.append(c);
+            }
+        }
+        if (run.length() > 0) out.append(Component.literal(run.toString()).withStyle(style));
+        return out;
+    }
+
+    // 应用颜色代码
+    private static Style applyCode(Style st, char c) {
+        switch (Character.toLowerCase(c)) {
+            case '0': return st.applyFormat(ChatFormatting.BLACK);
+            case '1': return st.applyFormat(ChatFormatting.DARK_BLUE);
+            case '2': return st.applyFormat(ChatFormatting.DARK_GREEN);
+            case '3': return st.applyFormat(ChatFormatting.DARK_AQUA);
+            case '4': return st.applyFormat(ChatFormatting.DARK_RED);
+            case '5': return st.applyFormat(ChatFormatting.DARK_PURPLE);
+            case '6': return st.applyFormat(ChatFormatting.GOLD);
+            case '7': return st.applyFormat(ChatFormatting.GRAY);
+            case '8': return st.applyFormat(ChatFormatting.DARK_GRAY);
+            case '9': return st.applyFormat(ChatFormatting.BLUE);
+            case 'a': return st.applyFormat(ChatFormatting.GREEN);
+            case 'b': return st.applyFormat(ChatFormatting.AQUA);
+            case 'c': return st.applyFormat(ChatFormatting.RED);
+            case 'd': return st.applyFormat(ChatFormatting.LIGHT_PURPLE);
+            case 'e': return st.applyFormat(ChatFormatting.YELLOW);
+            case 'f': return st.applyFormat(ChatFormatting.WHITE);
+            case 'k': return st.withObfuscated(true);
+            case 'l': return st.withBold(true);
+            case 'm': return st.withStrikethrough(true);
+            case 'n': return st.applyFormat(ChatFormatting.UNDERLINE);
+            case 'o': return st.withItalic(true);
+            case 'r': return Style.EMPTY;
+            default: return st;
+        }
+    }
+
+    // 判断格式代码
+    private static boolean isFormatCode(char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
+            || (c >= 'k' && c <= 'o') || (c >= 'A' && c <= 'F')
+            || (c >= 'K' && c <= 'O');
     }
 }

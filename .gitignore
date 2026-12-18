@@ -3,6 +3,7 @@
 build/
 **/build/
 out/
+/dist/
 .classpath
 .project
 .settings/
@@ -32,6 +33,8 @@ ic2.txt
 # 开发辅助文件（不随仓库分发）
 /specs/
 /scripts/
+/docs/
+/FEATURES.md
 
 # 系统文件
 Thumbs.db

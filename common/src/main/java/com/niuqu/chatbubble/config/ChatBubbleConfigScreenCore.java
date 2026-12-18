@@ -5,6 +5,7 @@ import com.niuqu.chatbubble.render.GuiTextApi;
 import com.niuqu.chatbubble.compat.InputCompat;
 import com.niuqu.chatbubble.compat.ScreenCore;
 import com.niuqu.chatbubble.compat.ScreenHost;
+import com.niuqu.chatbubble.render.Animation;
 import com.niuqu.chatbubble.render.AnimationStyle;
 import com.niuqu.chatbubble.render.ChatBubbleTheme;
 import com.niuqu.chatbubble.render.GuiApi;
@@ -29,7 +30,6 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 
 // 客户端配置界面核心
 public class ChatBubbleConfigScreenCore implements ScreenCore {
@@ -80,6 +80,7 @@ public class ChatBubbleConfigScreenCore implements ScreenCore {
     private boolean systemChatAsBubble;
     private boolean antiSpam, chatHistoryEnabled;
     private boolean receiveImages;
+    private boolean offlineHeadMask;
     private String uploadUrl = "";
     private String panelBgImage = "";
     private int panelBgOpacity = 100;
@@ -227,7 +228,7 @@ public class ChatBubbleConfigScreenCore implements ScreenCore {
             cfg.uploadExtra(),
             cfg.uploadResponse(),
             messageGap, avatarSize, hideRepeatedAvatars, closeChatOnSend, bannerOpacity, bubbleSize,
-            panelBgImage, panelBgOpacity, panelBgCrop));
+            panelBgImage, panelBgOpacity, panelBgCrop, offlineHeadMask));
     }
 
     // 从配置加载数据
@@ -247,6 +248,7 @@ public class ChatBubbleConfigScreenCore implements ScreenCore {
         soundWhisper = cfg.soundWhisper(); debugLog = cfg.debugLog();
         preserveInput = cfg.preserveInput(); colorCodes = cfg.colorCodes();
         closeChatOnSend = cfg.closeChatOnSend();
+        offlineHeadMask = cfg.offlineHeadMask() == null || cfg.offlineHeadMask();
         mentionBannerEnabled = cfg.mentionBannerEnabled();
         systemBannerEnabled = cfg.systemBannerEnabled();
         mentionBannerDuration = cfg.mentionBannerDuration();
@@ -355,13 +357,13 @@ public class ChatBubbleConfigScreenCore implements ScreenCore {
                     if (wi < scrollWidgets.size()) {
                         AbstractWidget w = scrollWidgets.get(wi++);
                         w.setY(y);
-                        w.visible = y >= viewTop() && y + 20 <= viewBottom();
+                        GuiCompat.setVisible(w, y >= viewTop() && y + 20 <= viewBottom());
                     }
                 }
             } else if (wi < scrollWidgets.size()) {
                 AbstractWidget w = scrollWidgets.get(wi++);
                 w.setY(y);
-                w.visible = y >= viewTop() && y + 20 <= viewBottom();
+                GuiCompat.setVisible(w, y >= viewTop() && y + 20 <= viewBottom());
             }
             y += ROW_H * opt.rows();
         }
@@ -497,7 +499,8 @@ public class ChatBubbleConfigScreenCore implements ScreenCore {
             OptionDef.bool("e33chat.config.anti_spam", Ref.b(() -> antiSpam, v -> antiSpam = v)),
             OptionDef.bool("e33chat.config.receive_images", Ref.b(() -> receiveImages, v -> receiveImages = v)),
             OptionDef.timeSep("e33chat.config.time_separator", Ref.i(() -> timeSeparatorMinutes, v -> timeSeparatorMinutes = v)),
-            OptionDef.bool("e33chat.config.color_codes", Ref.b(() -> colorCodes, v -> colorCodes = v)))
+            OptionDef.bool("e33chat.config.color_codes", Ref.b(() -> colorCodes, v -> colorCodes = v)),
+            OptionDef.bool("e33chat.config.offline_head_mask", Ref.b(() -> offlineHeadMask, v -> offlineHeadMask = v)))
     );
 
     private final List<SectionDef> HUD_SECTIONS = List.of(
@@ -676,21 +679,21 @@ public class ChatBubbleConfigScreenCore implements ScreenCore {
         optLabelX = dividerX + 14;
         previewX = width() - 26;
         inputX = previewX - 8 - INPUT_W;
-        rightPane.setOffset(Mth.clamp(rightPane.offset(), 0, calcMaxScroll()));
-        treePane.setOffset(Mth.clamp(treePane.offset(), 0, calcTreeMaxScroll()));
+        rightPane.setOffset(Animation.clamp(rightPane.offset(), 0, calcMaxScroll()));
+        treePane.setOffset(Animation.clamp(treePane.offset(), 0, calcTreeMaxScroll()));
         int y = viewTop() - rightPane.offset();
         for (Opt opt : visibleOpts()) {
             if (opt.isHeader()) { y += HEADER_H; continue; }
             if (opt.multiFactory() != null) {
                 for (AbstractWidget w : opt.multiFactory().create(y)) {
-                    w.visible = y >= viewTop() && y + 20 <= viewBottom();
+                    GuiCompat.setVisible(w, y >= viewTop() && y + 20 <= viewBottom());
                     scrollWidgets.add(GuiCompat.addDrawableChild(host.screen(), w));
                 }
                 y += ROW_H * opt.rows();
                 continue;
             }
             AbstractWidget w = opt.factory().create(y);
-            w.visible = y >= viewTop() && y + 20 <= viewBottom();
+            GuiCompat.setVisible(w, y >= viewTop() && y + 20 <= viewBottom());
             scrollWidgets.add(GuiCompat.addDrawableChild(host.screen(), w));
             y += ROW_H;
         }
@@ -995,9 +998,9 @@ public class ChatBubbleConfigScreenCore implements ScreenCore {
         GuiTextApi.scissorOff(g);
         drawBar(g, rTrackX(), viewTop(), viewBottom(), rTotalH(), rightPane.offset(), calcMaxScroll(), mouseX, mouseY, rightPane.dragging());
         int changed = changeCount();
-        doneBtn.visible = changed == 0;
-        exitBtn.visible = changed > 0;
-        saveBtn.visible = changed > 0;
+        GuiCompat.setVisible(doneBtn, changed == 0);
+        GuiCompat.setVisible(exitBtn, changed > 0);
+        GuiCompat.setVisible(saveBtn, changed > 0);
         if (changed > 0)
             GuiTextApi.drawText(g, Component.translatable("e33chat.config.changed", changed),
                 width() / 2 + 112, height() - 26, c().configLabel(), false);
@@ -1114,7 +1117,7 @@ public class ChatBubbleConfigScreenCore implements ScreenCore {
                 for (Opt opt : visibleOpts()) {
                     if (opt.isHeader()) { y += HEADER_H; continue; }
                     if (opt.previewColor() != null && mouseY >= y + 12 && mouseY < y + 20) {
-                        int idx = Mth.clamp((int) (mouseX - px) / 10, 0, PALETTE.length - 1);
+                        int idx = Animation.clamp((int) (mouseX - px) / 10, 0, PALETTE.length - 1);
                         String hex = PALETTE[idx];
                         if (Ref.class.isInstance(opt.value())) {
                             Ref ref = (Ref) opt.value();

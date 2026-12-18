@@ -3,6 +3,7 @@ package com.niuqu.chatbubble.ui;
 import com.niuqu.chatbubble.compat.InputCompat;
 import com.niuqu.chatbubble.compat.ScreenCore;
 import com.niuqu.chatbubble.compat.ScreenHost;
+import com.niuqu.chatbubble.render.Animation;
 import com.niuqu.chatbubble.render.Appearance;
 import com.niuqu.chatbubble.render.ChatBubbleTheme;
 import com.niuqu.chatbubble.render.GuiApi;
@@ -14,7 +15,6 @@ import com.niuqu.chatbubble.texture.ColoredTextureRenderer;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 
 // 面板背景裁剪界面核心
 public class PanelCropScreenCore implements ScreenCore {
@@ -176,8 +176,8 @@ public class PanelCropScreenCore implements ScreenCore {
     // 处理鼠标拖动
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (dragging && dispW > 0 && dispH > 0) {
-            centerX = Mth.clamp(centerX + (float) dragX / dispW, 0f, 1f);
-            centerY = Mth.clamp(centerY + (float) dragY / dispH, 0f, 1f);
+            centerX = Animation.clamp(centerX + (float) dragX / dispW, 0f, 1f);
+            centerY = Animation.clamp(centerY + (float) dragY / dispH, 0f, 1f);
             return true;
         }
         return false;
@@ -192,7 +192,7 @@ public class PanelCropScreenCore implements ScreenCore {
     // 处理滚轮缩放
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (scrollY != 0) {
-            zoom = Mth.clamp(zoom * (1f + 0.12f * (float) scrollY), MIN_ZOOM, MAX_ZOOM);
+            zoom = Animation.clamp(zoom * (1f + 0.12f * (float) scrollY), MIN_ZOOM, MAX_ZOOM);
             return true;
         }
         return false;

@@ -91,7 +91,8 @@ public final class ConfigManager {
             c.bubbleSize() != null ? c.bubbleSize() : d.bubbleSize(),
             c.panelBgImage() != null ? c.panelBgImage() : d.panelBgImage(),
             c.panelBgOpacity() != null ? c.panelBgOpacity() : d.panelBgOpacity(),
-            c.panelBgCrop() != null ? c.panelBgCrop() : d.panelBgCrop());
+            c.panelBgCrop() != null ? c.panelBgCrop() : d.panelBgCrop(),
+            c.offlineHeadMask() != null ? c.offlineHeadMask() : d.offlineHeadMask());
     }
 
     // 保存配置文件

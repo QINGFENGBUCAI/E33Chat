@@ -24,7 +24,7 @@ stonecutter {
             for (loader in loaders) version("$version-$loader", version)
         }
 
-        // NeoForge 仅覆盖 1.21.1 / 1.21.11 / 26.x；共 17 个 Fabric + 5 个 NeoForge 节点
+        // NeoForge 仅覆盖 1.21.1 / 1.21.11 / 26.x；共 18 个 Fabric + 6 个 NeoForge 节点
         val skipNeoForge = (providers.gradleProperty("e33.skipNeoForgeDeps").orNull ?: "false").toBoolean()
         val neoLoaders: Array<String> = if (skipNeoForge) emptyArray() else arrayOf("neoforge")
 
@@ -45,6 +45,7 @@ stonecutter {
         mc("26.1", "fabric", *neoLoaders)
         mc("26.2", "fabric", *neoLoaders)
         mc("26.3", "fabric", *neoLoaders)
+        mc("26.4", "fabric", *neoLoaders)
 
         vcsVersion = "1.21.1-fabric"
     }

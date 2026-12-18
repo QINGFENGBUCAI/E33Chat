@@ -1,4 +1,5 @@
 package com.niuqu.chatbubble.image;
+import com.niuqu.chatbubble.compat.StyleCompat;
 import com.niuqu.chatbubble.service.Services;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +36,7 @@ public final class BracketCodec {
         MutableComponent out = Component.empty();
         boolean[] hasText = {false};
         int[] segIndex = {0};
-        text.visit((style, part) -> {
+        StyleCompat.visit(text, Style.EMPTY, (style, part) -> {
             int partStart = 0;
             Matcher local = BRACKET.matcher(part);
             while (local.find()) {
@@ -53,13 +54,27 @@ public final class BracketCodec {
                 hasText[0] = true;
                 segIndex[0]++;
             }
-            return Optional.empty();
-        }, Style.EMPTY);
-        if (images.isEmpty() && !hasText[0]) {
-            String stripped = m.replaceAll("");
-            return new ParseResult(Component.literal(stripped).setStyle(text.getStyle()), List.of());
+        });
+        if (images.isEmpty()) {
+            return parseWholeString(plain, text, m);
         }
         return new ParseResult(out, images);
+    }
+
+    // 样式分段导致逐段解析失败时，退回整串匹配
+    private static ParseResult parseWholeString(String plain, Component text, Matcher m) {
+        List<ImageRef> images = new ArrayList<>();
+        MutableComponent out = Component.empty();
+        m.reset();
+        int last = 0;
+        while (m.find()) {
+            if (m.start() > last) out.append(Component.literal(plain.substring(last, m.start())));
+            ImageRef ref = parseAttrs(m.group(2), m.group(1));
+            if (ref != null) images.add(ref);
+            last = m.end();
+        }
+        if (last < plain.length()) out.append(Component.literal(plain.substring(last)));
+        return new ParseResult(out.setStyle(text.getStyle()), images);
     }
 
     // 解析或提取悬浮图
@@ -70,14 +85,13 @@ public final class BracketCodec {
         if (refs.isEmpty()) refs = extractFromShowTextHover(text);
         if (refs.isEmpty()) return r;
         MutableComponent out = Component.empty();
-        text.visit((style, part) -> {
+        StyleCompat.visit(text, Style.EMPTY, (style, part) -> {
             net.minecraft.network.chat.HoverEvent hover = style.getHoverEvent();
             if (hover != null && (isChatImageHover(hover) || isEasyBotCICodeHover(hover))) {
-                return Optional.empty();
+                return;
             }
             out.append(Component.literal(part).withStyle(style));
-            return Optional.empty();
-        }, Style.EMPTY);
+        });
         return new ParseResult(out, refs);
     }
 
@@ -89,7 +103,7 @@ public final class BracketCodec {
         MutableComponent out = Component.empty();
         Component placeholder = Component.translatable("e33chat.image.placeholder")
             .withStyle(ChatFormatting.GREEN);
-        text.visit((style, part) -> {
+        StyleCompat.visit(text, Style.EMPTY, (style, part) -> {
             int partStart = 0;
             Matcher local = BRACKET.matcher(part);
             while (local.find()) {
@@ -102,8 +116,7 @@ public final class BracketCodec {
             if (partStart < part.length()) {
                 out.append(Component.literal(part.substring(partStart)).withStyle(style));
             }
-            return Optional.empty();
-        }, Style.EMPTY);
+        });
         return out;
     }
 
@@ -134,7 +147,7 @@ public final class BracketCodec {
     public static List<ImageRef> extractFromHover(Component text) {
         if (text == null) return List.of();
         List<ImageRef> out = new ArrayList<>();
-        text.visit((style, part) -> {
+        StyleCompat.visit(text, Style.EMPTY, (style, part) -> {
             net.minecraft.network.chat.HoverEvent hover = style.getHoverEvent();
             if (hover != null && isChatImageHover(hover)) {
                 String url = readUrlFromHover(hover);
@@ -142,8 +155,7 @@ public final class BracketCodec {
                     out.add(new ImageRef(url, null));
                 }
             }
-            return Optional.empty();
-        }, Style.EMPTY);
+        });
         return out;
     }
 
@@ -151,7 +163,7 @@ public final class BracketCodec {
     public static List<ImageRef> extractFromShowTextHover(Component text) {
         if (text == null) return List.of();
         List<ImageRef> out = new ArrayList<>();
-        text.visit((style, part) -> {
+        StyleCompat.visit(text, Style.EMPTY, (style, part) -> {
             net.minecraft.network.chat.HoverEvent hover = style.getHoverEvent();
             if (hover != null && isEasyBotCICodeHover(hover)) {
                 String tooltip = hoverText(hover);
@@ -163,8 +175,7 @@ public final class BracketCodec {
                     }
                 }
             }
-            return Optional.empty();
-        }, Style.EMPTY);
+        });
         return out;
     }
 

@@ -20,6 +20,7 @@ public final class PanelBackground {
     private static boolean registered;
     private static boolean failed;
     private static boolean warnedPath;
+    private static boolean missingLogged;
     private static int texW, texH;
 
     // 私有构造
@@ -109,6 +110,8 @@ public final class PanelBackground {
                 texH = height;
                 registered = true;
                 failed = false;
+                missingLogged = false;
+                E33Log.info("[e33chat] panel background ready: {}x{}", width, height);
             } catch (Throwable t) {
                 decoded.close();
                 failed = true;
@@ -219,7 +222,13 @@ public final class PanelBackground {
         if (w > 0 && h > 0) lastAspect = (float) w / h;
         if (!available() || w <= 0 || h <= 0 || alpha <= 0.003f) return;
         Object id = textureId();
-        if (id == null) return;
+        if (id == null) {
+            if (!missingLogged) {
+                missingLogged = true;
+                E33Log.info("[e33chat] panel background texture missing ({})", KEY);
+            }
+            return;
+        }
         int[] src = cachedSourceRect(texW, texH, w, h, Services.config().panelBgCrop());
         ColoredTextureRenderer.drawWithAlpha(
             g, id, x, y, w, h, src[0], src[1], src[2], src[3], texW, texH, alpha);

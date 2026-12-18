@@ -20,7 +20,7 @@ public final class TellClickDetector {
         final int[] range = {-1, -1};
         final String[] tellName = {null};
         final String[] clickedText = {null};
-        message.visit((style, str) -> {
+        com.niuqu.chatbubble.compat.StyleCompat.visit(message, net.minecraft.network.chat.Style.EMPTY, (style, str) -> {
             int s = pos[0], e = s + str.length();
             pos[0] = e;
             var click = style.getClickEvent();
@@ -42,8 +42,7 @@ public final class TellClickDetector {
                     }
                 }
             }
-            return java.util.Optional.<Object>empty();
-        }, net.minecraft.network.chat.Style.EMPTY);
+        });
         int nameRangeLimit = Math.max(32, text.length() / 3);
         if (tellName[0] == null || range[0] > nameRangeLimit) return null;
         net.minecraft.client.multiplayer.PlayerInfo sender = null;

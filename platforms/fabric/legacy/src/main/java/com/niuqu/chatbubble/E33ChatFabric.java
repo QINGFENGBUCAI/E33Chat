@@ -13,5 +13,8 @@ public final class E33ChatFabric implements ModInitializer {
         CommonAdapters.installCommon();
         FabricMediaNetwork.registerTypes();
         FabricChatNetwork.registerTypes();
+        // C 层行为测试驱动
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STARTED.register(
+            srv -> com.niuqu.chatbubble.service.DevTestBridge.onServerStarted(srv));
     }
 }

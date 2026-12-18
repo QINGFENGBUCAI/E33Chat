@@ -105,6 +105,8 @@ public final class ServerChatState {
         GroupManager.sendGroupList(player);
         if (!historyEnabled) return;
         List<HistoryRecord> snapshot = snapshotHistory();
+        // 群组消息走独立补发，避免私密群内容泄露与重复
+        snapshot.removeIf(e -> e.group() != null);
         if (snapshot.isEmpty()) return;
         Services.chatNetwork().sendHistory(player, snapshot);
     }

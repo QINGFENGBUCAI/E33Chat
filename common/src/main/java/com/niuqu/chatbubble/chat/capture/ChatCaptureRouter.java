@@ -140,6 +140,9 @@ public final class ChatCaptureRouter {
         } else {
             content = finalComponent;
         }
+        if (cfg.colorCodes() && content.getString().indexOf('&') >= 0) {
+            content = MessagePresentation.parseColorCodes(content.getString());
+        }
         Component logComp = finalComponent;
         Component logContent = content;
         SenderMeta logMeta = meta;
