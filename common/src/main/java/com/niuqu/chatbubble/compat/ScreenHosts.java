@@ -70,12 +70,7 @@ public final class ScreenHosts {
 
         // 读取可绘制控件列表
         private Object renderables() {
-            try {
-                Field f = Screen.class.getField("renderables");
-                return f.get(screen);
-            } catch (Throwable ignored) {
-                return null;
-            }
+            return Reflect.readField(screen, "renderables");
         }
 
         @Override
@@ -122,7 +117,7 @@ public final class ScreenHosts {
     private static boolean renderLegacy(Object child, Object g, int mouseX, int mouseY, float partialTick) {
         for (String name : new String[]{"render", "extractRenderState"}) {
             for (Method m : child.getClass().getMethods()) {
-                if (!name.equals(m.getName()) || m.getParameterCount() != 4) continue;
+                if (!name.equals(Reflect.name(m)) || m.getParameterCount() != 4) continue;
                 Class<?>[] p = m.getParameterTypes();
                 if (p[0].isInstance(g) && p[1] == int.class && p[2] == int.class && p[3] == float.class) {
                     try {
@@ -140,7 +135,7 @@ public final class ScreenHosts {
     private static void renderState(Object child, Object g) {
         for (String name : new String[]{"extractRenderState", "render"}) {
             for (Method m : child.getClass().getMethods()) {
-                if (!name.equals(m.getName()) || m.getParameterCount() != 1) continue;
+                if (!name.equals(Reflect.name(m)) || m.getParameterCount() != 1) continue;
                 if (!m.getParameterTypes()[0].isInstance(g)) continue;
                 try {
                     m.invoke(child, g);

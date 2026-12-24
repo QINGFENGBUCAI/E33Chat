@@ -1,6 +1,8 @@
 package com.niuqu.chatbubble.render;
 
-import java.lang.reflect.Field;
+import com.niuqu.chatbubble.compat.Mappings;
+import com.niuqu.chatbubble.compat.Reflect;
+
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,7 +23,8 @@ public final class GuiApi {
     private static final Map<Class<?>, java.util.Optional<Method>> TEXTURE_VIEWS = new ConcurrentHashMap<>();
     private static final Map<Class<?>, java.util.Optional<Method>> TEXTURE_SAMPLERS = new ConcurrentHashMap<>();
 
-    private static final Method SET_SHADER_COLOR = findStatic("com.mojang.blaze3d.systems.RenderSystem", "setShaderColor",
+    private static final Method SET_SHADER_COLOR = Reflect.publicMethod(
+            Reflect.classOrNull("com.mojang.blaze3d.systems.RenderSystem"), "setShaderColor",
             float.class, float.class, float.class, float.class);
     private static final Object GUI_TEXTURED = staticField("net.minecraft.client.renderer.RenderPipelines", "GUI_TEXTURED");
     // 26.4 起 GUI 管线迁移到 GuiPipeline
@@ -128,10 +131,10 @@ public final class GuiApi {
     // 查找纹理句柄绘制方法
     private static Method findHandleBlit(Class<?> type) {
         for (Method m : type.getMethods()) {
-            if (!"blit".equals(m.getName())) continue;
+            if (!"blit".equals(Reflect.name(m))) continue;
             Class<?>[] p = m.getParameterTypes();
             if (p.length != 10) continue;
-            if (!"GpuTextureView".equals(p[0].getSimpleName()) || !"GpuSampler".equals(p[1].getSimpleName())) continue;
+            if (!"GpuTextureView".equals(Mappings.namedClassName(p[0])) || !"GpuSampler".equals(Mappings.namedClassName(p[1]))) continue;
             if (p[2] == int.class && p[3] == int.class && p[4] == int.class && p[5] == int.class
                 && p[6] == float.class && p[7] == float.class && p[8] == float.class && p[9] == float.class) {
                 return m;
@@ -142,30 +145,19 @@ public final class GuiApi {
 
     // 查找无参方法
     private static Method findNoArg(Class<?> type, String name) {
-        try {
-            return type.getMethod(name);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return Reflect.publicMethod(type, name);
     }
 
     // 查找填充方法
     private static Method findFill(Class<?> type) {
-        try {
-            return type.getMethod("fill", int.class, int.class, int.class, int.class, int.class);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return Reflect.publicMethod(type, "fill", int.class, int.class, int.class, int.class, int.class);
     }
 
     // 查找模糊方法
     private static Method findBlur(Class<?> type) {
         for (String name : new String[]{"blurBeforeThisStratum", "applyBlur"}) {
-            try {
-                Method method = type.getMethod(name);
-                if (method.getParameterCount() == 0) return method;
-            } catch (Throwable ignored) {
-            }
+            Method method = Reflect.publicMethod(type, name);
+            if (method != null && method.getParameterCount() == 0) return method;
         }
         return null;
     }
@@ -178,7 +170,7 @@ public final class GuiApi {
         Method simple = null;
         Method uv = null;
         for (Method m : type.getMethods()) {
-            if (!"blit".equals(m.getName())) continue;
+            if (!"blit".equals(Reflect.name(m))) continue;
             Class<?>[] p = m.getParameterTypes();
             if (p.length == 13 && isPipeline(p[0]) && isId(p[1]) && isFloatIntBlit(p, 2)) {
                 pipelineRegion = m;
@@ -226,13 +218,13 @@ public final class GuiApi {
 
     // 是否管线类型
     private static boolean isPipeline(Class<?> type) {
-        String name = type.getSimpleName();
+        String name = Mappings.namedClassName(type);
         return name.equals("RenderPipeline") || name.equals("GuiPipeline");
     }
 
     // 是否资源标识类型
     private static boolean isId(Class<?> type) {
-        String name = type.getSimpleName();
+        String name = Mappings.namedClassName(type);
         return name.equals("ResourceLocation") || name.equals("Identifier");
     }
 
@@ -243,12 +235,10 @@ public final class GuiApi {
 
     // 查找渲染类型工厂
     private static Method findGuiTextured() {
-        try {
-            return Class.forName("net.minecraft.client.renderer.RenderType")
-                    .getMethod("guiTextured", Class.forName("net.minecraft.resources.ResourceLocation"));
-        } catch (Throwable ignored) {
-            return null;
-        }
+        Class<?> renderType = Reflect.classOrNull("net.minecraft.client.renderer.RenderType");
+        Class<?> location = Reflect.classNamed("net.minecraft.resources.Identifier",
+            "net.minecraft.resources.ResourceLocation");
+        return Reflect.publicMethod(renderType, "guiTextured", location);
     }
 
     private static final Map<String, Boolean> LOGGED = new ConcurrentHashMap<>();
@@ -267,23 +257,9 @@ public final class GuiApi {
         }
     }
 
-    // 查找静态方法
-    private static Method findStatic(String className, String name, Class<?>... params) {
-        try {
-            return Class.forName(className).getMethod(name, params);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
     // 读取静态字段
     private static Object staticField(String className, String name) {
-        try {
-            Field field = Class.forName(className).getField(name);
-            return field.get(null);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return Reflect.staticField(Reflect.classOrNull(className), name);
     }
 
     // 纹理绘制方案

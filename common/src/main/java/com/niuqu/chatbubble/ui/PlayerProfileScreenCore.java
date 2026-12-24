@@ -198,7 +198,7 @@ public class PlayerProfileScreenCore implements ScreenCore {
     private static Object call(Object target, String name, Object... args) {
         if (target == null) return null;
         for (Method m : target.getClass().getMethods()) {
-            if (!m.getName().equals(name) || m.getParameterCount() != args.length) continue;
+            if (!name.equals(com.niuqu.chatbubble.compat.Reflect.name(m)) || m.getParameterCount() != args.length) continue;
             if (!compatible(m.getParameterTypes(), args)) continue;
             try {
                 m.setAccessible(true);
@@ -238,17 +238,6 @@ public class PlayerProfileScreenCore implements ScreenCore {
 
     // 反射读取字段
     private static Object field(Object target, String name) {
-        if (target == null) return null;
-        Class<?> cur = target.getClass();
-        while (cur != null) {
-            try {
-                Field f = cur.getDeclaredField(name);
-                f.setAccessible(true);
-                return f.get(target);
-            } catch (Throwable ignored) {
-                cur = cur.getSuperclass();
-            }
-        }
-        return null;
+        return com.niuqu.chatbubble.compat.Reflect.readField(target, name);
     }
 }

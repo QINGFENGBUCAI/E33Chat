@@ -296,18 +296,14 @@ public final class InputCompat {
 
     // 读取输入常量
     private static int constant(String name, int fallback) {
-        try {
-            Field field = Class.forName("com.mojang.blaze3d.platform.InputConstants").getField(name);
-            return field.getInt(null);
-        } catch (Throwable ignored) {
-            return fallback;
-        }
+        Object value = Reflect.staticField(Reflect.classOrNull("com.mojang.blaze3d.platform.InputConstants"), name);
+        return value instanceof Integer code ? code : fallback;
     }
 
     // 反射调用匹配参数的方法
     private static Object invokeMatching(Object target, String name, Object... args) {
         for (Method m : target.getClass().getMethods()) {
-            if (!m.getName().equals(name) || m.getParameterCount() != args.length) continue;
+            if (!name.equals(Reflect.name(m)) || m.getParameterCount() != args.length) continue;
             if (!compatible(m.getParameterTypes(), args)) continue;
             try {
                 m.setAccessible(true);
@@ -343,8 +339,10 @@ public final class InputCompat {
 
     // 反射调用静态方法
     private static Object staticCall(String className, String name) {
+        Method method = Reflect.publicMethod(Reflect.classOrNull(className), name);
+        if (method == null) return null;
         try {
-            return Class.forName(className).getMethod(name).invoke(null);
+            return method.invoke(null);
         } catch (Throwable ignored) {
             return null;
         }
@@ -363,18 +361,7 @@ public final class InputCompat {
 
     // 反射读取字段
     private static Object field(Object target, String name) {
-        if (target == null) return null;
-        Class<?> cur = target.getClass();
-        while (cur != null) {
-            try {
-                Field f = cur.getDeclaredField(name);
-                f.setAccessible(true);
-                return f.get(target);
-            } catch (Throwable ignored) {
-                cur = cur.getSuperclass();
-            }
-        }
-        return null;
+        return Reflect.readField(target, name);
     }
 
     // 按名称查找类

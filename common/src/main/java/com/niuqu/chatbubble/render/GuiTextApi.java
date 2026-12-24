@@ -1,5 +1,6 @@
 package com.niuqu.chatbubble.render;
 
+import com.niuqu.chatbubble.compat.Reflect;
 import net.minecraft.client.gui.Font;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -78,7 +79,7 @@ public final class GuiTextApi {
     private static Object invoke(Object target, String name, Object... args) {
         if (target == null) return null;
         for (Method m : target.getClass().getMethods()) {
-            if (!m.getName().equals(name) || m.getParameterCount() != args.length) continue;
+            if (!name.equals(Reflect.name(m)) || m.getParameterCount() != args.length) continue;
             if (!compatible(m.getParameterTypes(), args)) continue;
             try {
                 m.setAccessible(true);

@@ -1,8 +1,8 @@
 package com.niuqu.chatbubble.render;
 
+import com.niuqu.chatbubble.compat.Reflect;
 import org.lwjgl.opengl.GL30;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 // 面板背景模糊渲染
@@ -176,9 +176,10 @@ public class BlurRenderer {
     // 反射调用实例方法
     private static Object invoke(Object target, String name) {
         if (target == null) return null;
+        Method method = Reflect.publicMethod(target.getClass(), name);
+        if (method == null) return null;
         try {
-            Method m = target.getClass().getMethod(name);
-            return m.invoke(target);
+            return method.invoke(target);
         } catch (Throwable ignored) {
             return null;
         }
@@ -186,9 +187,10 @@ public class BlurRenderer {
 
     // 反射调用静态方法
     private static Object invokeStatic(String className, String name) {
+        Method method = Reflect.publicMethod(Reflect.classOrNull(className), name);
+        if (method == null) return null;
         try {
-            Method m = Class.forName(className).getMethod(name);
-            return m.invoke(null);
+            return method.invoke(null);
         } catch (Throwable ignored) {
             return null;
         }
@@ -196,17 +198,6 @@ public class BlurRenderer {
 
     // 反射读取字段
     private static Object field(Object target, String name) {
-        if (target == null) return null;
-        Class<?> cur = target.getClass();
-        while (cur != null) {
-            try {
-                Field f = cur.getDeclaredField(name);
-                f.setAccessible(true);
-                return f.get(target);
-            } catch (Throwable ignored) {
-                cur = cur.getSuperclass();
-            }
-        }
-        return null;
+        return Reflect.readField(target, name);
     }
 }

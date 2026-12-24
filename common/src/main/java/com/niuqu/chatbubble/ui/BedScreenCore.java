@@ -66,7 +66,9 @@ public class BedScreenCore implements ScreenCore {
         Object player = Minecraft.getInstance().player;
         if (player == null) return;
         try {
-            player.getClass().getMethod("stopSleeping").invoke(player);
+            java.lang.reflect.Method method =
+                com.niuqu.chatbubble.compat.Reflect.publicMethod(player.getClass(), "stopSleeping");
+            if (method != null) method.invoke(player);
         } catch (Throwable ignored) {
         }
     }

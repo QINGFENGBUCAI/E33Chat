@@ -1,5 +1,7 @@
 package com.niuqu.chatbubble.render;
 
+import com.niuqu.chatbubble.compat.Reflect;
+
 import java.lang.reflect.Method;
 
 // 矩阵变换门面
@@ -30,10 +32,9 @@ public final class MatrixApi {
     private static Object pose(Object g) {
         if (g == null) return null;
         for (String name : new String[]{"pose", "matrix", "matrices"}) {
+            Method m = Reflect.publicMethod(g.getClass(), name);
+            if (m == null || m.getParameterCount() != 0) continue;
             try {
-                Method m = g.getClass().getMethod(name);
-                if (m.getParameterCount() != 0) continue;
-                m.setAccessible(true);
                 return m.invoke(g);
             } catch (Throwable ignored) {
             }
@@ -45,10 +46,9 @@ public final class MatrixApi {
     private static void invoke(Object target, String... names) {
         if (target == null) return;
         for (String name : names) {
+            Method m = Reflect.publicMethod(target.getClass(), name);
+            if (m == null || m.getParameterCount() != 0) continue;
             try {
-                Method m = target.getClass().getMethod(name);
-                if (m.getParameterCount() != 0) continue;
-                m.setAccessible(true);
                 m.invoke(target);
                 return;
             } catch (Throwable ignored) {
@@ -60,7 +60,7 @@ public final class MatrixApi {
     private static void invokeNumbers(Object target, String name, float x, float y, float z) {
         if (target == null) return;
         for (Method m : target.getClass().getMethods()) {
-            if (!m.getName().equals(name) || m.getParameterCount() != 3) continue;
+            if (!name.equals(Reflect.name(m)) || m.getParameterCount() != 3) continue;
             Class<?>[] p = m.getParameterTypes();
             if (!number(p[0]) || !number(p[1]) || !number(p[2])) continue;
             try {
@@ -71,7 +71,7 @@ public final class MatrixApi {
             }
         }
         for (Method m : target.getClass().getMethods()) {
-            if (!m.getName().equals(name) || m.getParameterCount() != 2) continue;
+            if (!name.equals(Reflect.name(m)) || m.getParameterCount() != 2) continue;
             Class<?>[] p = m.getParameterTypes();
             if (!number(p[0]) || !number(p[1])) continue;
             try {

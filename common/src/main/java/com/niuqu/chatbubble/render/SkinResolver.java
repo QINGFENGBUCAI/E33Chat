@@ -253,7 +253,7 @@ public final class SkinResolver {
         GameProfile profile = newProfile(uuid, name);
         if (profile != null) {
             for (Method m : helper.getMethods()) {
-                if (!m.getName().equals("get") || m.getParameterCount() != 1) continue;
+                if (!"get".equals(Reflect.name(m)) || m.getParameterCount() != 1) continue;
                 if (!m.getParameterTypes()[0].isInstance(profile)) continue;
                 try {
                     Object tex = skinTexture(m.invoke(null, profile));
@@ -264,7 +264,9 @@ public final class SkinResolver {
         }
         for (String methodName : new String[]{"getDefaultSkin", "getTexture"}) {
             try {
-                Object tex = skinTexture(helper.getMethod(methodName, UUID.class).invoke(null, uuid));
+                Method method = Reflect.publicMethod(helper, methodName, UUID.class);
+                if (method == null) continue;
+                Object tex = skinTexture(method.invoke(null, uuid));
                 if (tex != null) return tex;
             } catch (Throwable ignored) {
             }
@@ -299,8 +301,10 @@ public final class SkinResolver {
 
     // 取客户端实例
     private static Object minecraft() {
+        Method method = Reflect.publicMethod(Reflect.classOrNull("net.minecraft.client.Minecraft"), "getInstance");
+        if (method == null) return null;
         try {
-            return Class.forName("net.minecraft.client.Minecraft").getMethod("getInstance").invoke(null);
+            return method.invoke(null);
         } catch (Throwable ignored) {
             return null;
         }
@@ -310,7 +314,7 @@ public final class SkinResolver {
     private static Object call(Object target, String name, Object... args) {
         if (target == null) return null;
         for (Method m : target.getClass().getMethods()) {
-            if (!m.getName().equals(name) || m.getParameterCount() != args.length) continue;
+            if (!name.equals(Reflect.name(m)) || m.getParameterCount() != args.length) continue;
             if (!compatible(m.getParameterTypes(), args)) continue;
             try {
                 m.setAccessible(true);

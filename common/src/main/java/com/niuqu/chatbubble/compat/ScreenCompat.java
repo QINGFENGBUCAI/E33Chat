@@ -3,6 +3,8 @@ package com.niuqu.chatbubble.compat;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 
+import java.lang.reflect.Method;
+
 // 界面交互桥
 public final class ScreenCompat {
     private ScreenCompat() {}
@@ -25,7 +27,8 @@ public final class ScreenCompat {
     // 是否按下 Shift
     public static boolean hasShiftDown() {
         try {
-            return (boolean) Screen.class.getMethod("hasShiftDown").invoke(null);
+            Method method = Reflect.publicMethod(Screen.class, "hasShiftDown");
+            return method != null && (boolean) method.invoke(null);
         } catch (Throwable ignored) {
             return false;
         }
@@ -57,35 +60,36 @@ public final class ScreenCompat {
     public static void displayMessage(net.minecraft.network.chat.Component text) {
         Object player = net.minecraft.client.Minecraft.getInstance().player;
         if (player == null || text == null) return;
-        try {
-            player.getClass().getMethod("displayClientMessage",
-                net.minecraft.network.chat.Component.class, boolean.class).invoke(player, text, false);
-            return;
-        } catch (Throwable ignored) {
+        Method direct = Reflect.publicMethod(player.getClass(), "displayClientMessage",
+            net.minecraft.network.chat.Component.class, boolean.class);
+        if (direct != null) {
+            try {
+                direct.invoke(player, text, false);
+                return;
+            } catch (Throwable ignored) {
+            }
         }
+        Method system = Reflect.publicMethod(player.getClass(), "sendSystemMessage",
+            net.minecraft.network.chat.Component.class);
+        if (system == null) return;
         try {
-            player.getClass().getMethod("sendSystemMessage",
-                net.minecraft.network.chat.Component.class).invoke(player, text);
+            system.invoke(player, text);
         } catch (Throwable ignored) {
         }
     }
 
     // 反射取字段
     private static Object field(Object target, String name) {
-        if (target == null) return null;
-        try {
-            java.lang.reflect.Field f = target.getClass().getField(name);
-            return f.get(target);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return Reflect.readField(target, name);
     }
 
     // 反射无参调用
     private static Object call(Object target, String name) {
         if (target == null) return null;
+        Method method = Reflect.publicMethod(target.getClass(), name);
+        if (method == null) return null;
         try {
-            return target.getClass().getMethod(name).invoke(target);
+            return method.invoke(target);
         } catch (Throwable ignored) {
             return null;
         }
@@ -99,11 +103,8 @@ public final class ScreenCompat {
     // 取当前界面
     public static Object currentScreen() {
         Object mc = net.minecraft.client.Minecraft.getInstance();
-        try {
-            java.lang.reflect.Field f = mc.getClass().getField("screen");
-            return f.get(mc);
-        } catch (Throwable ignored) {
-        }
+        Object screen = Reflect.readField(mc, "screen");
+        if (screen != null) return screen;
         return call(field(mc, "gui"), "screen");
     }
 
@@ -111,9 +112,10 @@ public final class ScreenCompat {
     public static void setScreen(Object screen) {
         Object mc = net.minecraft.client.Minecraft.getInstance();
         for (String name : new String[]{"setScreenAndShow", "setScreen"}) {
+            Method method = Reflect.publicMethod(mc.getClass(), name, net.minecraft.client.gui.screens.Screen.class);
+            if (method == null) continue;
             try {
-                mc.getClass().getMethod(name, net.minecraft.client.gui.screens.Screen.class)
-                    .invoke(mc, screen);
+                method.invoke(mc, screen);
                 return;
             } catch (Throwable ignored) {
             }
@@ -123,13 +125,18 @@ public final class ScreenCompat {
     // 清空聊天栏
     public static void clearChat(Object chatHud) {
         if (chatHud == null) return;
-        try {
-            chatHud.getClass().getMethod("clearMessages", boolean.class).invoke(chatHud, true);
-            return;
-        } catch (Throwable ignored) {
+        Method clear = Reflect.publicMethod(chatHud.getClass(), "clearMessages", boolean.class);
+        if (clear != null) {
+            try {
+                clear.invoke(chatHud, true);
+                return;
+            } catch (Throwable ignored) {
+            }
         }
+        Method reset = Reflect.publicMethod(chatHud.getClass(), "reset");
+        if (reset == null) return;
         try {
-            chatHud.getClass().getMethod("reset").invoke(chatHud);
+            reset.invoke(chatHud);
         } catch (Throwable ignored) {
         }
     }
@@ -139,7 +146,7 @@ public final class ScreenCompat {
         if (child == null) return false;
         Object keyInput = InputCompat.key(keyCode, scanCode, modifiers);
         for (java.lang.reflect.Method m : child.getClass().getMethods()) {
-            if (!"keyPressed".equals(m.getName())) continue;
+            if (!"keyPressed".equals(Reflect.name(m))) continue;
             try {
                 if (m.getParameterCount() == 1 && keyInput != null
                     && m.getParameterTypes()[0].isInstance(keyInput)) {
@@ -161,8 +168,10 @@ public final class ScreenCompat {
     // 反射调用整数参数方法
     private static void invokeInt(Object target, String[] names, int value) {
         for (String name : names) {
+            Method method = Reflect.publicMethod(target.getClass(), name, int.class);
+            if (method == null) continue;
             try {
-                target.getClass().getMethod(name, int.class).invoke(target, value);
+                method.invoke(target, value);
                 return;
             } catch (Throwable ignored) {
             }
@@ -172,8 +181,10 @@ public final class ScreenCompat {
     // 反射调用布尔参数方法
     private static void invokeBoolean(Object target, String[] names, boolean value) {
         for (String name : names) {
+            Method method = Reflect.publicMethod(target.getClass(), name, boolean.class);
+            if (method == null) continue;
             try {
-                target.getClass().getMethod(name, boolean.class).invoke(target, value);
+                method.invoke(target, value);
                 return;
             } catch (Throwable ignored) {
             }

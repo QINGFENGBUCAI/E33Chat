@@ -1,5 +1,6 @@
 package com.niuqu.chatbubble.service;
 
+import com.niuqu.chatbubble.compat.Reflect;
 import net.minecraft.network.chat.Component;
 
 import java.lang.reflect.Method;
@@ -14,7 +15,7 @@ public final class PlayerMessages {
         if (player == null || message == null) return;
         for (String name : new String[]{"displayClientMessage", "sendSystemMessage"}) {
             for (Method m : player.getClass().getMethods()) {
-                if (!m.getName().equals(name)) continue;
+                if (!name.equals(Reflect.name(m))) continue;
                 Class<?>[] types = m.getParameterTypes();
                 if (types.length == 2 && types[0].isInstance(message) && types[1] == boolean.class) {
                     try {

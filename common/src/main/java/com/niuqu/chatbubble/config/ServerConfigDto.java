@@ -64,25 +64,29 @@ public record ServerConfigDto(boolean useTpa, boolean historyEnabled, boolean te
 
     // 跨版本写字符串
     private static void writeString(FriendlyByteBuf buf, String value) {
+        java.lang.reflect.Method method = com.niuqu.chatbubble.compat.Reflect.publicMethod(
+            FriendlyByteBuf.class, "writeString", String.class);
+        if (method == null) {
+            method = com.niuqu.chatbubble.compat.Reflect.publicMethod(FriendlyByteBuf.class, "writeUtf", String.class);
+        }
+        if (method == null) return;
         try {
-            try {
-                FriendlyByteBuf.class.getMethod("writeString", String.class).invoke(buf, value);
-                return;
-            } catch (NoSuchMethodException ignored) {
-            }
-            FriendlyByteBuf.class.getMethod("writeUtf", String.class).invoke(buf, value);
+            method.invoke(buf, value);
         } catch (Throwable ignored) {
         }
     }
 
     // 跨版本读字符串
     private static String readString(FriendlyByteBuf buf) {
+        java.lang.reflect.Method method = com.niuqu.chatbubble.compat.Reflect.publicMethod(
+            FriendlyByteBuf.class, "readString");
+        if (method == null) {
+            method = com.niuqu.chatbubble.compat.Reflect.publicMethod(FriendlyByteBuf.class, "readUtf");
+        }
+        if (method == null) return "";
         try {
-            try {
-                return (String) FriendlyByteBuf.class.getMethod("readString").invoke(buf);
-            } catch (NoSuchMethodException ignored) {
-            }
-            return (String) FriendlyByteBuf.class.getMethod("readUtf").invoke(buf);
+            Object value = method.invoke(buf);
+            return value instanceof String s ? s : "";
         } catch (Throwable ignored) {
             return "";
         }

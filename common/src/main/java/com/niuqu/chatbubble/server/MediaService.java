@@ -85,10 +85,12 @@ public final class MediaService {
     private static MinecraftServer serverOf(ServerPlayer player) {
         for (String accessor : new String[]{"serverLevel", "level"}) {
             try {
-                Method levelAccessor = player.getClass().getMethod(accessor);
+                Method levelAccessor = com.niuqu.chatbubble.compat.Reflect.publicMethod(player.getClass(), accessor);
+                if (levelAccessor == null) continue;
                 Object level = levelAccessor.invoke(player);
                 if (level == null) continue;
-                Object server = level.getClass().getMethod("getServer").invoke(level);
+                Method serverAccessor = com.niuqu.chatbubble.compat.Reflect.publicMethod(level.getClass(), "getServer");
+                Object server = serverAccessor == null ? null : serverAccessor.invoke(level);
                 if (server instanceof MinecraftServer found) return found;
             } catch (ReflectiveOperationException ignored) {
             }

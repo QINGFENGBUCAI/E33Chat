@@ -40,14 +40,11 @@ public final class StyleCompat {
 
     // 查找 visit 方法
     private static Method findVisitMethod(boolean withDefaultValue) {
-        try {
-            Class<?> consumerType = Class.forName("net.minecraft.network.chat.FormattedText$StyledContentConsumer");
-            return withDefaultValue
-                ? FormattedText.class.getMethod("visit", consumerType, Object.class, Style.class)
-                : FormattedText.class.getMethod("visit", consumerType, Style.class);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        Class<?> consumerType = Reflect.classOrNull("net.minecraft.network.chat.FormattedText$StyledContentConsumer");
+        if (consumerType == null) return null;
+        return withDefaultValue
+            ? Reflect.publicMethod(FormattedText.class, "visit", consumerType, Object.class, Style.class)
+            : Reflect.publicMethod(FormattedText.class, "visit", consumerType, Style.class);
     }
 
     // 提取点击事件值

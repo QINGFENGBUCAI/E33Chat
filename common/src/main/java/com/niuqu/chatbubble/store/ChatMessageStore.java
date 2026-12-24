@@ -10,6 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import java.io.*;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -760,7 +761,9 @@ public class ChatMessageStore {
     private static Component teamText(Object team, String... methods) {
         for (String name : methods) {
             try {
-                return (Component) team.getClass().getMethod(name).invoke(team);
+                Method method = com.niuqu.chatbubble.compat.Reflect.publicMethod(team.getClass(), name);
+                if (method == null) continue;
+                return (Component) method.invoke(team);
             } catch (ReflectiveOperationException ignored) {
             }
         }
@@ -770,7 +773,8 @@ public class ChatMessageStore {
     // 读取队伍颜色，兼容 ChatFormatting 与 Optional<TeamColor> 两种返回
     private static ChatFormatting teamColor(Object team) {
         try {
-            Object value = team.getClass().getMethod("getColor").invoke(team);
+            Method method = com.niuqu.chatbubble.compat.Reflect.publicMethod(team.getClass(), "getColor");
+            Object value = method == null ? null : method.invoke(team);
             if (value instanceof ChatFormatting cf) return cf;
             Object color = value instanceof java.util.Optional<?> opt ? opt.orElse(null) : null;
             if (color != null) {

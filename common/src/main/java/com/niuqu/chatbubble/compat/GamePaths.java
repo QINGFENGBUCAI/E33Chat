@@ -29,7 +29,8 @@ public final class GamePaths {
         if (value instanceof File file) return file.toPath();
         if (value instanceof Path path) return path;
         try {
-            Method m = instance.getClass().getMethod("getGameDirectory");
+            Method m = Reflect.publicMethod(instance.getClass(), "getGameDirectory");
+            if (m == null) return null;
             Object result = m.invoke(instance);
             if (result instanceof File file) return file.toPath();
             if (result instanceof Path path) return path;

@@ -458,9 +458,9 @@ public final class GroupManager {
     }
 
     // 是否独立服务器
-    // 专用服务器或已开放局域网的房间允许群组
+    // 专用服务器、局域网开放或单人存档允许群组
     private static boolean groupServerAllowed(MinecraftServer server) {
-        return server != null && (server.isDedicatedServer() || server.isPublished());
+        return server != null && (server.isDedicatedServer() || server.isPublished() || server.isSingleplayer());
     }
 
     // 广播群组列表

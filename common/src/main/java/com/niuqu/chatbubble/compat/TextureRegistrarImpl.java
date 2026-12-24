@@ -16,7 +16,7 @@ public final class TextureRegistrarImpl implements TextureRegistrar {
     public static final TextureRegistrarImpl INSTANCE = new TextureRegistrarImpl();
 
     // 资源标识类型：1.21.x 及以下为 ResourceLocation，26.x 为 Identifier
-    private static final Class<?> LOCATION_TYPE = findClass("net.minecraft.resources.Identifier", "net.minecraft.resources.ResourceLocation");
+    private static final Class<?> LOCATION_TYPE = Reflect.classNamed("net.minecraft.resources.Identifier", "net.minecraft.resources.ResourceLocation");
     private static final Method LOCATION_PARSE = findMethod(LOCATION_TYPE, "parse", String.class);
     private static final Constructor<?> LOCATION_CONSTRUCTOR = findConstructor(LOCATION_TYPE, String.class);
     // 动态纹理构造：1.21.5+ 需要调试名称
@@ -151,6 +151,7 @@ public final class TextureRegistrarImpl implements TextureRegistrar {
 
     // 由纹理键生成资源标识
     private static Object location(String key) throws Exception {
+        if (LOCATION_TYPE == null) throw new IllegalStateException("No resource location class");
         if (LOCATION_PARSE != null) return LOCATION_PARSE.invoke(null, key);
         return LOCATION_CONSTRUCTOR.newInstance(key);
     }
@@ -158,24 +159,19 @@ public final class TextureRegistrarImpl implements TextureRegistrar {
     // 查找旧版纹理注册入口
     private static Method findRegister() {
         Class<?> abstractTexture = findClassOrNull("net.minecraft.client.renderer.texture.AbstractTexture");
-        if (abstractTexture != null) {
+        if (abstractTexture != null && LOCATION_TYPE != null) {
             Method direct = findMethod(TextureManager.class, "register", LOCATION_TYPE, abstractTexture);
             if (direct != null) return direct;
         }
         for (Method method : TextureManager.class.getMethods()) {
             Class<?>[] params = method.getParameterTypes();
-            if (!"register".equals(method.getName()) || params.length != 2) continue;
-            if (params[0].isAssignableFrom((Class<?>) LOCATION_TYPE)) return method;
+            if (!"register".equals(Reflect.name(method)) || params.length != 2) continue;
+            if (LOCATION_TYPE != null && params[0].isAssignableFrom(LOCATION_TYPE)) return method;
         }
         return null;
     }
 
-    private static Class<?> findClass(String... names) {
-        Class<?> type = Reflect.classNamed(names);
-        if (type == null) throw new IllegalStateException("No resource location class found");
-        return type;
-    }
-
+    // 按名称查找类
     private static Class<?> findClassOrNull(String name) {
         return Reflect.classOrNull(name);
     }

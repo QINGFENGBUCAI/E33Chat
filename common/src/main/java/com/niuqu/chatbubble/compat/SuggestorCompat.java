@@ -50,8 +50,10 @@ public final class SuggestorCompat {
     public static void refresh(Object suggestor) {
         if (suggestor == null) return;
         for (String name : new String[]{"refresh", "updateCommandInfo"}) {
+            Method method = Reflect.publicMethod(suggestor.getClass(), name);
+            if (method == null) continue;
             try {
-                suggestor.getClass().getMethod(name).invoke(suggestor);
+                method.invoke(suggestor);
                 return;
             } catch (Throwable ignored) {
             }
@@ -62,7 +64,7 @@ public final class SuggestorCompat {
     public static void render(Object suggestor, Object g, int mouseX, int mouseY) {
         if (suggestor == null || g == null) return;
         for (Method m : suggestor.getClass().getMethods()) {
-            String name = m.getName();
+            String name = Reflect.name(m);
             if (!("render".equals(name) || "extractRenderState".equals(name) || "extractSuggestions".equals(name))
                 || m.getParameterCount() != 3) continue;
             Class<?>[] p = m.getParameterTypes();
@@ -81,7 +83,7 @@ public final class SuggestorCompat {
     private static void renderState(Object suggestor, Object g) {
         for (String name : new String[]{"extractSuggestions", "extractRenderState"}) {
             for (Method m : suggestor.getClass().getMethods()) {
-                if (!name.equals(m.getName()) || m.getParameterCount() != 1) continue;
+                if (!name.equals(Reflect.name(m)) || m.getParameterCount() != 1) continue;
                 if (!m.getParameterTypes()[0].isInstance(g)) continue;
                 try {
                     m.invoke(suggestor, g);
@@ -108,7 +110,7 @@ public final class SuggestorCompat {
         if (suggestor == null) return false;
         Object keyInput = InputCompat.key(keyCode, scanCode, modifiers);
         for (Method m : suggestor.getClass().getMethods()) {
-            if (!"keyPressed".equals(m.getName()) || m.getParameterCount() != 1) continue;
+            if (!"keyPressed".equals(Reflect.name(m)) || m.getParameterCount() != 1) continue;
             try {
                 Object result = m.invoke(suggestor, keyInput);
                 if (result instanceof Boolean ok) return ok;
@@ -150,10 +152,8 @@ public final class SuggestorCompat {
     // 查找补全器类型
     private static Class<?> findType() {
         for (String name : TYPES) {
-            try {
-                return Class.forName(name);
-            } catch (Throwable ignored) {
-            }
+            Class<?> type = Reflect.classOrNull(name);
+            if (type != null) return type;
         }
         return null;
     }
@@ -163,7 +163,7 @@ public final class SuggestorCompat {
         if (target == null) return null;
         for (String name : names) {
             for (Method m : target.getClass().getMethods()) {
-                if (!m.getName().equals(name) || m.getParameterCount() != args.length) continue;
+                if (!name.equals(Reflect.name(m)) || m.getParameterCount() != args.length) continue;
                 try {
                     m.setAccessible(true);
                     return m.invoke(target, args);

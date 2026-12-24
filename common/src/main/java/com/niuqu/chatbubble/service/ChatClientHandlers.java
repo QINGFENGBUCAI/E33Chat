@@ -115,18 +115,13 @@ public final class ChatClientHandlers {
 
     // 读取当前界面
     private static Object screenOf(Minecraft mc) {
-        try {
-            Field f = Minecraft.class.getField("screen");
-            return f.get(mc);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return com.niuqu.chatbubble.compat.Reflect.readField(mc, "screen");
     }
 
     // 设置当前界面
     private static void setScreen(Minecraft mc, Object screen) {
         for (var m : Minecraft.class.getMethods()) {
-            if (!"setScreen".equals(m.getName()) || m.getParameterCount() != 1) continue;
+            if (!"setScreen".equals(com.niuqu.chatbubble.compat.Reflect.name(m)) || m.getParameterCount() != 1) continue;
             if (m.getParameterTypes()[0].isInstance(screen)) {
                 try {
                     m.invoke(mc, screen);

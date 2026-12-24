@@ -23,12 +23,8 @@ public final class TextCodecImpl implements TextCodec {
 
     @SuppressWarnings("unchecked")
     private static Codec<Component> findCodec() {
-        try {
-            Class<?> type = Class.forName("net.minecraft.network.chat.ComponentSerialization");
-            return (Codec<Component>) type.getField("CODEC").get(null);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        Object codec = Reflect.staticField(Reflect.classOrNull("net.minecraft.network.chat.ComponentSerialization"), "CODEC");
+        return codec instanceof Codec<?> value ? (Codec<Component>) value : null;
     }
 
     private static Method findMethod(String owner, String name, Class<?>... params) {

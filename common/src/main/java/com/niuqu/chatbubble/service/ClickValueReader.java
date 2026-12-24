@@ -1,5 +1,8 @@
 package com.niuqu.chatbubble.service;
+
+import com.niuqu.chatbubble.compat.Reflect;
 import net.minecraft.network.chat.ClickEvent;
+
 import java.lang.reflect.Method;
 
 // 点击事件取值（ClickEvent 在 1.21.5+ 变为记录结构，由适配层或反射兜底）
@@ -9,7 +12,8 @@ public interface ClickValueReader {
         if (click == null) return null;
         for (String name : new String[]{"getValue", "command", "value", "uri", "path", "file"}) {
             try {
-                Method m = click.getClass().getMethod(name);
+                Method m = Reflect.publicMethod(click.getClass(), name);
+                if (m == null) continue;
                 Object value = m.invoke(click);
                 if (value == null) continue;
                 if (value instanceof java.io.File file) return file.getPath();
@@ -26,16 +30,12 @@ public interface ClickValueReader {
     // 取点击行为名
     static String actionName(ClickEvent click) {
         if (click == null) return "";
+        Method action = Reflect.publicMethod(click.getClass(), "action");
+        if (action == null) action = Reflect.publicMethod(click.getClass(), "getAction");
         try {
-            Object action = click.getClass().getMethod("action").invoke(click);
-            if (action instanceof Enum<?> e) return e.name();
-            if (action != null) return action.toString();
-        } catch (ReflectiveOperationException ignored) {
-        }
-        try {
-            Object action = click.getClass().getMethod("getAction").invoke(click);
-            if (action instanceof Enum<?> e) return e.name();
-            if (action != null) return action.toString();
+            Object value = action == null ? null : action.invoke(click);
+            if (value instanceof Enum<?> e) return e.name();
+            if (value != null) return value.toString();
         } catch (ReflectiveOperationException ignored) {
         }
         return click.getClass().getSimpleName().toUpperCase();

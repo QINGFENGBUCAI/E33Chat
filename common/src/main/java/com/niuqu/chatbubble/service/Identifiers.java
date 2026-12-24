@@ -1,5 +1,7 @@
 package com.niuqu.chatbubble.service;
 
+import com.niuqu.chatbubble.compat.Reflect;
+
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 
@@ -61,10 +63,8 @@ public final class Identifiers {
     // 查找静态方法
     private static Method findStatic(String[] classNames, String name, Class<?>... params) {
         for (String className : classNames) {
-            try {
-                return Class.forName(className).getMethod(name, params);
-            } catch (Throwable ignored) {
-            }
+            Method method = Reflect.publicMethod(Reflect.classOrNull(className), name, params);
+            if (method != null) return method;
         }
         return null;
     }
@@ -72,10 +72,8 @@ public final class Identifiers {
     // 查找实例方法
     private static Method findInstance(String name) {
         for (String className : new String[]{"net.minecraft.resources.Identifier", "net.minecraft.resources.ResourceLocation"}) {
-            try {
-                return Class.forName(className).getMethod(name);
-            } catch (Throwable ignored) {
-            }
+            Method method = Reflect.publicMethod(Reflect.classOrNull(className), name);
+            if (method != null) return method;
         }
         return null;
     }
@@ -83,8 +81,10 @@ public final class Identifiers {
     // 查找构造器
     private static Constructor<?> findConstructor(String[] classNames, Class<?>... params) {
         for (String className : classNames) {
+            Class<?> type = Reflect.classOrNull(className);
+            if (type == null) continue;
             try {
-                return Class.forName(className).getConstructor(params);
+                return type.getConstructor(params);
             } catch (Throwable ignored) {
             }
         }

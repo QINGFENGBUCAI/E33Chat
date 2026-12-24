@@ -1,6 +1,7 @@
 package com.niuqu.chatbubble.service;
 
 import com.niuqu.chatbubble.E33Log;
+import com.niuqu.chatbubble.compat.Reflect;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
@@ -113,22 +114,31 @@ public final class ClientActions {
     // 打开文件
     public static void openFile(java.io.File file) {
         if (file == null) return;
-        try {
-            Class<?> blaze = Class.forName("com.mojang.blaze3d.Blaze3D");
+        Class<?> blaze = Reflect.classOrNull("com.mojang.blaze3d.Blaze3D");
+        Method openPath = Reflect.publicMethod(blaze, "openPath", java.nio.file.Path.class);
+        if (openPath != null) {
             try {
-                blaze.getMethod("openPath", java.nio.file.Path.class).invoke(null, file.toPath());
+                openPath.invoke(null, file.toPath());
                 return;
             } catch (Throwable ignored) {
             }
-            blaze.getMethod("openUri", java.net.URI.class).invoke(null, file.toURI());
-            return;
-        } catch (Throwable ignored) {
+        }
+        Method openUri = Reflect.publicMethod(blaze, "openUri", java.net.URI.class);
+        if (openUri != null) {
+            try {
+                openUri.invoke(null, file.toURI());
+                return;
+            } catch (Throwable ignored) {
+            }
         }
         for (String name : new String[]{"net.minecraft.util.Util", "net.minecraft.Util"}) {
+            Class<?> util = Reflect.classOrNull(name);
+            Method getPlatform = Reflect.publicMethod(util, "getPlatform");
+            if (getPlatform == null) continue;
             try {
-                Object platform = Class.forName(name).getMethod("getPlatform").invoke(null);
+                Object platform = getPlatform.invoke(null);
                 for (Method m : platform.getClass().getMethods()) {
-                    if (!"openFile".equals(m.getName()) || m.getParameterCount() != 1) continue;
+                    if (!"openFile".equals(Reflect.name(m)) || m.getParameterCount() != 1) continue;
                     m.invoke(platform, file);
                     return;
                 }
@@ -144,11 +154,13 @@ public final class ClientActions {
 
     // 打开网址
     public static void openUrl(String url) {
-        try {
-            Class<?> blaze = Class.forName("com.mojang.blaze3d.Blaze3D");
-            blaze.getMethod("openUri", java.net.URI.class).invoke(null, java.net.URI.create(url));
-            return;
-        } catch (Throwable ignored) {
+        Method openUri = Reflect.publicMethod(Reflect.classOrNull("com.mojang.blaze3d.Blaze3D"), "openUri", java.net.URI.class);
+        if (openUri != null) {
+            try {
+                openUri.invoke(null, java.net.URI.create(url));
+                return;
+            } catch (Throwable ignored) {
+            }
         }
         try {
             java.awt.Desktop.getDesktop().browse(java.net.URI.create(url));
@@ -166,8 +178,10 @@ public final class ClientActions {
     private static boolean invoke(Object target, String[] names, String arg) {
         if (target == null) return false;
         for (String name : names) {
+            Method method = Reflect.publicMethod(target.getClass(), name, String.class);
+            if (method == null) continue;
             try {
-                target.getClass().getMethod(name, String.class).invoke(target, arg);
+                method.invoke(target, arg);
                 return true;
             } catch (Throwable ignored) {
             }
@@ -177,9 +191,10 @@ public final class ClientActions {
 
     // 反射调用静态方法
     private static Object callStatic(String className, String method, Class<?>[] types, Object... args) {
+        Method target = Reflect.publicMethod(Reflect.classOrNull(className), method, types);
+        if (target == null) return null;
         try {
-            Class<?> type = Class.forName(className);
-            return type.getMethod(method, types).invoke(null, args);
+            return target.invoke(null, args);
         } catch (Throwable ignored) {
             return null;
         }

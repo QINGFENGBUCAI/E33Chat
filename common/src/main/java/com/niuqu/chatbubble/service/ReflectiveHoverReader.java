@@ -1,4 +1,6 @@
 package com.niuqu.chatbubble.service;
+
+import com.niuqu.chatbubble.compat.Reflect;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 
@@ -15,7 +17,9 @@ final class ReflectiveHoverReader implements HoverReader {
         if (hover == null) return null;
         for (String name : new String[]{"getValue", "value", "text", "component"}) {
             try {
-                return hover.getClass().getMethod(name).invoke(hover);
+                java.lang.reflect.Method method = Reflect.publicMethod(hover.getClass(), name);
+                if (method == null) continue;
+                return method.invoke(hover);
             } catch (ReflectiveOperationException ignored) {
             }
         }
@@ -26,7 +30,8 @@ final class ReflectiveHoverReader implements HoverReader {
     public String actionName(HoverEvent hover) {
         if (hover == null) return null;
         try {
-            Object action = hover.getClass().getMethod("getAction").invoke(hover);
+            java.lang.reflect.Method method = Reflect.publicMethod(hover.getClass(), "getAction");
+            Object action = method == null ? null : method.invoke(hover);
             return action != null ? action.toString() : null;
         } catch (ReflectiveOperationException ignored) {
         }

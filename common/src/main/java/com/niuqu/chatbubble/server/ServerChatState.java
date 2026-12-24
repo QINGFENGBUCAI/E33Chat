@@ -178,7 +178,10 @@ public final class ServerChatState {
         if (message == null) return "";
         for (String name : new String[]{"getContent", "signedContent", "decoratedContent", "getRawText", "getMessage"}) {
             try {
-                Object v = message.getClass().getMethod(name).invoke(message);
+                java.lang.reflect.Method method =
+                    com.niuqu.chatbubble.compat.Reflect.publicMethod(message.getClass(), name);
+                if (method == null) continue;
+                Object v = method.invoke(message);
                 if (v instanceof Component c) return c.getString();
                 if (v != null) return String.valueOf(v);
             } catch (Throwable ignored) {

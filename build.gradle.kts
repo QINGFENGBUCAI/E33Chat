@@ -187,6 +187,8 @@ val metadataTokens = mapOf(
     "mod_description" to rootProject.property("mod_description").toString(),
     "mod_version" to rootProject.property("mod_version").toString(),
     "minecraft_version" to mcVersion,
+    // Fabric 依赖范围：26.4 允许 26.4.x 热修补丁
+    "minecraft_dep" to if (nodeVersion == "26.4") ">=26.4 <26.5" else mcVersion,
     "loader_version" to (dep("loader_version") ?: ""),
     "java_version" to javaVersion.toString(),
     "neoforge_version" to (dep("neoforge_version") ?: ""),

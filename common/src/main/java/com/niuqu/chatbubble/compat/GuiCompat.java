@@ -87,7 +87,7 @@ public final class GuiCompat {
         Class<?> cur = target.getClass();
         while (cur != null) {
             for (Method m : cur.getDeclaredMethods()) {
-                if (!m.getName().equals(name) || m.getParameterCount() != 0) continue;
+                if (!name.equals(Reflect.name(m)) || m.getParameterCount() != 0) continue;
                 try {
                     m.setAccessible(true);
                     m.invoke(target);
@@ -107,7 +107,7 @@ public final class GuiCompat {
         while (cur != null) {
             for (Method m : cur.getDeclaredMethods()) {
                 Class<?>[] params = m.getParameterTypes();
-                if (!m.getName().equals(name) || params.length != 1) continue;
+                if (!name.equals(Reflect.name(m)) || params.length != 1) continue;
                 if (!params[0].isInstance(arg)) continue;
                 try {
                     m.setAccessible(true);

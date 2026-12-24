@@ -96,8 +96,9 @@ public final class ModernUIEmojiCompat {
     // 写入替换文本
     private static void insert(EditBox field, String replacement) {
         try {
-            Method m = EditBox.class.getMethod("insertText", String.class);
-            m.invoke(field, replacement);
+            Method m = Reflect.publicMethod(EditBox.class, "insertText", String.class);
+            if (m != null) m.invoke(field, replacement);
+            else field.setValue(field.getValue() + replacement);
         } catch (Throwable ignored) {
             field.setValue(field.getValue() + replacement);
         }
